@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netlist Viewer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>Netlist Viewer <span class="stage">ngspice &amp; LTspice · schematic, checks, waveforms · runs offline</span></h1>
+  <div class="controls">
+    <select id="sample" aria-label="Load a sample netlist"><option value="">Load a sample…</option></select>
+    <a class="more-ex" href="https://sourceforge.net/p/ngspice/ngspice/ci/master/tree/examples/" target="_blank" rel="noopener"
+      title="ngspice's own example netlists (opens the ngspice source on SourceForge; needs internet). LTspice installs its examples together with the program.">More examples ↗</a>
+    <button id="openBtn" type="button">Open file…</button>
+    <input type="file" id="fileInput" accept=".cir,.net,.sp,.spi,.spice,.ckt,.txt,.lib,.inc,.mod" hidden>
+    <button id="libBtn" type="button" title="Add model and subcircuit files (.lib, .inc, .mod, .sub, .bjt, .mos, .dio...) that the netlist includes">Add libraries…<span class="count" id="cLibs"></span></button>
+    <input type="file" id="libInput" multiple hidden>
+    <button id="rawBtn" type="button" title="Load simulation results (.raw from LTspice or ngspice). Add LTspice's .log too: it names the .step runs.">Load results…</button>
+    <input type="file" id="rawInput" accept=".raw,.log" multiple hidden>
+    <label><input type="checkbox" id="titleChk" checked> First line is title</label>
+    <select id="dialectSel" aria-label="SPICE dialect">
+      <option value="auto">Dialect: detect</option>
+      <option value="ngspice">ngspice</option>
+      <option value="ltspice">LTspice</option>
+    </select>
+  </div>
+</header>
+<main>
+  <section class="pane editor-pane">
+    <div class="pane-head"><span class="head-left">Netlist <span class="muted hint-def" title="Ctrl+click (or F12) on a model, subcircuit or parameter name jumps to where it is defined">· Ctrl+click a name: go to its definition</span></span><span id="fileName" class="muted"></span></div>
+    <div class="editor" id="editor">
+      <div class="gutter" id="gutter" aria-hidden="true"></div>
+      <div class="text-wrap">
+        <div class="hl-clip"><div id="hl"></div></div>
+        <textarea id="src" wrap="off" spellcheck="false" autocomplete="off" aria-label="Netlist text"
+          placeholder="Paste a SPICE netlist here, or drop a file on this box."></textarea>
+      </div>
+    </div>
+  </section>
+  <section class="pane report-pane">
+    <div class="summary" id="summary"></div>
+    <div class="simbar" id="simbar" hidden></div>
+    <div class="toolbar">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="schematic">Schematic</button>
+        <button type="button" role="tab" data-tab="graph">Graph</button>
+        <button type="button" role="tab" data-tab="checks">Checks<span class="count" id="cChecks"></span></button>
+        <button type="button" role="tab" data-tab="nets">Nets<span class="count" id="cNets"></span></button>
+        <button type="button" role="tab" data-tab="devices">Devices<span class="count" id="cDevices"></span></button>
+        <button type="button" role="tab" data-tab="library">Library<span class="count" id="cLib"></span></button>
+      </div>
+      <span class="spacer"></span>
+      <label class="circuit">Showing <select id="circuitSel" aria-label="Which circuit to show"></select></label>
+      <span class="search-wrap">
+        <input type="search" id="filter" placeholder="Search… (R1, out, R1.2, 10k)" aria-label="Search devices, nets and pins; filters the tables"
+          title="Names, values (10k finds 10000), pins as DEVICE.PIN (R1.2, XU1.OUT). Start with net:, dev: or pin: to search only those. Enter: next match, Shift+Enter: previous.">
+        <div id="searchList" class="search-list" role="listbox" hidden></div>
+      </span>
+      <span id="searchNav" class="search-nav" hidden></span>
+    </div>
+    <div class="view" id="view">
+      <div class="empty" id="noScript"><strong style="color:var(--err)">Scripts are not running</strong>
+        This is a preview that cannot run the page. Open <code>netviz/index.html</code> in Chrome, Edge or Firefox.</div>
+    </div>
+    <div class="wave-handle" id="waveHandle" role="separator" aria-orientation="horizontal" tabindex="0" hidden
+      aria-label="Resize the waveform panel" title="Drag to resize the waveforms · double-click for the default height · arrow keys when focused"></div>
+    <div class="wave" id="wave" hidden></div>
+  </section>
+</main>
+<script src="parser.js"></script>
+<script src="lint.js"></script>
+<script src="samples.js"></script>
+<script src="graph.js"></script>
+<script src="schematic.js"></script>
+<script src="raw.js"></script>
+<script src="wave.js"></script>
+<script src="expr.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
