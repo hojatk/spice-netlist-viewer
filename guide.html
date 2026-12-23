@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetViz user guide</title>
+<!-- Made by make_guide.py from README.md: edit README.md, then run make_guide.py again. -->
+<style>
+:root { --bg: #f6f7f9; --panel: #fff; --text: #1f2328; --muted: #5f6b7a; --line: #dfe3e8; --accent: #2f6fde; --accent-soft: #e8effc; --code: #f1f3f6; --note: #fff7e6; --note-line: #f0c36d; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #16181c; --panel: #1e2126; --text: #e6e8eb; --muted: #9aa3ad; --line: #30353c; --accent: #7aa7ff; --accent-soft: #23304a; --code: #2a2e35; --note: #2d2718; --note-line: #8a6d2c; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); }
+.layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; }
+nav { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 22px 14px 40px 22px; border-right: 1px solid var(--line); }
+nav .brand { font-weight: 700; font-size: 17px; margin-bottom: 2px; }
+nav .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+nav input { width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: 13.5px; }
+nav ol { list-style: none; margin: 14px 0 0; padding: 0; font-size: 13.5px; }
+nav li { margin: 1px 0; }
+nav li.l3 { padding-left: 14px; font-size: 13px; }
+nav a { display: block; padding: 3px 8px; border-radius: 5px; color: var(--text); text-decoration: none; }
+nav a:hover { background: var(--accent-soft); }
+nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+nav li.hide { display: none; }
+main { padding: 28px 40px 80px; min-width: 0; }
+h1 { font-size: 30px; margin: 0 0 6px; }
+h2 { font-size: 22px; margin: 0 0 10px; padding-top: 6px; }
+h3 { font-size: 17px; margin: 22px 0 6px; }
+.part { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 26px 12px; margin: 22px 0; }
+.part.hide { display: none; }
+p, li { max-width: 78ch; }
+ul, ol { padding-left: 22px; }
+li { margin: 3px 0; }
+code { font: 13px/1.4 Consolas, "Cascadia Mono", monospace; background: var(--code); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.tbl { overflow-x: auto; margin: 10px 0 14px; }
+table { border-collapse: collapse; font-size: 14px; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--code); }
+.note { background: var(--note); border-left: 4px solid var(--note-line); padding: 10px 14px; border-radius: 6px; margin: 14px 0; max-width: 78ch; }
+mark { background: #ffe27a; color: #1f2328; border-radius: 2px; }
+.none { display: none; color: var(--muted); margin-top: 20px; }
+.top { position: fixed; right: 18px; bottom: 18px; padding: 6px 11px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+  nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  main { padding: 18px 14px 60px; }
+  .part { padding: 16px 16px 8px; }
+}
+@media print {
+  nav, .top { display: none; }
+  .layout { display: block; }
+  .part { border: 0; padding: 0; break-inside: avoid-page; }
+  body { background: #fff; color: #000; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="Contents">
+  <div class="brand">NetViz</div>
+  <div class="sub">User guide</div>
+  <input type="search" id="q" placeholder="Search the guide…" aria-label="Search the guide">
+  <ol id="toc">
+    <li class="l2"><a href="#getting-started">Getting started</a></li>
+    <li class="l3"><a href="#two-ways-to-open-netviz">Two ways to open NetViz</a></li>
+    <li class="l3"><a href="#first-steps">First steps</a></li>
+    <li class="l3"><a href="#the-window">The window</a></li>
+    <li class="l2"><a href="#the-netlist">The netlist</a></li>
+    <li class="l3"><a href="#editing">Editing</a></li>
+    <li class="l3"><a href="#saving">Saving</a></li>
+    <li class="l3"><a href="#subcircuits-in-tabs">Subcircuits in tabs</a></li>
+    <li class="l3"><a href="#included-files-include-lib">Included files (.include, .lib)</a></li>
+    <li class="l3"><a href="#changed-by-another-program">Changed by another program</a></li>
+    <li class="l2"><a href="#the-schematic">The schematic</a></li>
+    <li class="l3"><a href="#moving-around">Moving around</a></li>
+    <li class="l3"><a href="#selecting">Selecting</a></li>
+    <li class="l3"><a href="#arranging-it-yourself">Arranging it yourself</a></li>
+    <li class="l3"><a href="#how-netviz-lays-out-circuits">How NetViz lays out circuits</a></li>
+    <li class="l3"><a href="#wrong-symbol">Wrong symbol?</a></li>
+    <li class="l3"><a href="#pictures">Pictures</a></li>
+    <li class="l2"><a href="#other-views">Other views</a></li>
+    <li class="l2"><a href="#simulating">Simulating</a></li>
+    <li class="l3"><a href="#setting-up-once">Setting up (once)</a></li>
+    <li class="l3"><a href="#running">Running</a></li>
+    <li class="l3"><a href="#where-the-results-go">Where the results go</a></li>
+    <li class="l3"><a href="#included-files-when-simulating">Included files when simulating</a></li>
+    <li class="l3"><a href="#good-to-know">Good to know</a></li>
+    <li class="l2"><a href="#results-and-waveforms">Results and waveforms</a></li>
+    <li class="l3"><a href="#loading-results">Loading results</a></li>
+    <li class="l3"><a href="#on-the-circuit">On the circuit</a></li>
+    <li class="l3"><a href="#plotting">Plotting</a></li>
+    <li class="l3"><a href="#the-waveform-panel">The waveform panel</a></li>
+    <li class="l3"><a href="#cursors-measurements-expressions">Cursors, measurements, expressions</a></li>
+    <li class="l2"><a href="#mouse-and-keys">Mouse and keys</a></li>
+    <li class="l2"><a href="#troubleshooting">Troubleshooting</a></li>
+    <li class="l2"><a href="#sharing-netviz">Sharing NetViz</a></li>
+    <li class="l3"><a href="#example-netlists">Example netlists</a></li>
+    <li class="l2"><a href="#privacy-and-limits">Privacy and limits</a></li>
+    <li class="l2"><a href="#for-developers">For developers</a></li>
+    <li class="l2"><a href="#license">License</a></li>
+  </ol>
+</nav>
+<main>
+<h1>NetViz user guide</h1>
+<p>NetViz turns a SPICE netlist (ngspice or LTspice) into a schematic, a connection graph, tables and checks. It runs ngspice or LTspice for you and shows the results on the drawing and as waveforms.</p>
+<p>It runs <strong>in your web browser, offline</strong>. Nothing you open is uploaded anywhere.</p>
+<aside class="note">This guide is also in the NetViz folder as <code>guide.html</code>, and opens from <strong>Help ▸ User guide</strong>.</aside>
+<section class="part" id="getting-started">
+<h2>Getting started</h2>
+<h3 id="two-ways-to-open-netviz">Two ways to open NetViz</h3>
+<div class="tbl"><table><thead><tr><th></th><th>Double-click <code>index.html</code></th><th>Double-click <code>NetViz.bat</code></th></tr></thead><tbody><tr><td>Look at netlists: schematic, checks, tables</td><td>yes</td><td>yes</td></tr><tr><td>Load simulation results (<code>.raw</code>)</td><td>yes, up to a few hundred MB</td><td>yes, any size</td></tr><tr><td><strong>Run ngspice or LTspice</strong></td><td>no</td><td><strong>yes</strong></td></tr><tr><td><strong>Save</strong> into the netlist file</td><td>no (it downloads a copy)</td><td><strong>yes</strong></td></tr><tr><td>Read included files from disk by themselves</td><td>no (add them with <em>Add libraries…</em>)</td><td><strong>yes</strong></td></tr><tr><td>Notice files changed by other programs</td><td>no</td><td>yes</td></tr></tbody></table></div>
+<p><code>NetViz.bat</code> opens NetViz in a window of its own and starts a small helper in the background. The helper uses the Python in the <code>python</code> folder that comes with NetViz, so nothing has to be installed. <strong>Closing the NetViz window stops the helper and any simulation still running.</strong></p>
+<p><strong>Browser:</strong> Chrome or Edge (for <code>NetViz.bat</code>); <code>index.html</code> also works in Firefox.</p>
+<h3 id="first-steps">First steps</h3>
+<ol>
+<li>Double-click <code>NetViz.bat</code> (or <code>index.html</code>).
+</li>
+<li>Load a circuit:
+<ul>
+<li><strong>File ▸ Open netlist…</strong> (Ctrl+O). Any text file holding a netlist works: <code>.cir</code>, <code>.net</code>, <code>.sp</code>, <code>.txt</code>…
+</li>
+<li><strong>File ▸ Samples</strong> has small example circuits.
+</li>
+<li>Or drop a file on the netlist box, or paste the netlist text into it.
+</li></ul>
+</li>
+<li>The <strong>Schematic</strong> tab draws it. Click a part or a wire: its netlist lines light up on the left, and a details card opens.
+</li>
+<li>To simulate, set up the simulators once (see <em>Simulating</em>), then press <strong>▶ Simulate</strong> (Ctrl+Enter).
+</li></ol>
+<p>NetViz remembers the netlist you were working on, in this browser on this computer.</p>
+<h3 id="the-window">The window</h3>
+<ul>
+<li><strong>Menu bar:</strong> File, Edit, View, Simulate, Help. <strong>Help ▸ Mouse and keys</strong> lists every mouse action and shortcut.
+</li>
+<li><strong>Left: the netlist</strong>, with tabs for the subcircuits you open. Drag the bar between the panes to resize them; double-click it for the default.
+</li>
+<li><strong>Right: the views:</strong> Schematic, Graph, Checks, Nets, Devices, Library, and Output after a simulation. Tabs that do not fit go into <strong>»</strong>.
+</li>
+<li><strong>Below: the waveforms</strong>, once there are results.
+</li>
+<li><strong>Status line:</strong> title, dialect (ngspice or LTspice, detected from the netlist), counts, results file.
+</li>
+<li><strong>View</strong> menu: waveforms <em>below</em> or <em>beside</em> the drawing, <em>netlist on top</em>, or <em>netlist and waveforms only</em> (like LTspice). <strong>View ▸ Netlist</strong> hides the netlist to give the drawing the whole width.
+</li></ul>
+</section><section class="part" id="the-netlist">
+<h2>The netlist</h2>
+<h3 id="editing">Editing</h3>
+<ul>
+<li>Type in the box as in any editor. <strong>Undo / Redo:</strong> Ctrl+Z / Ctrl+Y.
+</li>
+<li><strong>Find and replace:</strong> Ctrl+F / Ctrl+H. <strong>Aa</strong> matches case, <strong>Word</strong> whole words, <strong>.*</strong> regular expressions. <strong>Replace all</strong> is one undo step.
+</li>
+<li><strong>Colors:</strong> comments, directives, names, values and models each have their own color. Switch them off with <strong>View ▸ Colors in the netlist</strong>.
+</li>
+<li><strong>Clicking a part's line</strong> selects the part in the drawing. If it belongs to another subcircuit, the drawing opens that subcircuit first.
+</li>
+<li><strong>Ctrl+click</strong> (or <strong>F12</strong>) on a model, subcircuit or parameter name jumps to where it is defined, also in an included file.
+</li>
+<li>The <strong>gutter</strong> (line numbers) shows a dot where a check found something; click it to see the message.
+</li></ul>
+<h3 id="saving">Saving</h3>
+<ul>
+<li><strong>Save</strong> (Ctrl+S) writes the file in the open tab. It keeps the file's encoding (LTspice's UTF-16 too) and its line ends. <strong>Save as…</strong> (Ctrl+Shift+S) asks for a new name. <strong>File ▸ Save all</strong> saves every changed file.
+</li>
+<li><strong>●</strong> after a name means unsaved changes.
+</li>
+<li>Saving into the file needs <code>NetViz.bat</code> and a netlist opened with <strong>File ▸ Open netlist…</strong>. Otherwise Save downloads a copy.
+</li></ul>
+<h3 id="subcircuits-in-tabs">Subcircuits in tabs</h3>
+<ul>
+<li>Opening a subcircuit opens a tab with its code: double-click it in the drawing, or pick it in the list at the top right.
+</li>
+<li>A bar beside the line numbers marks the subcircuit's lines.
+</li>
+<li>Clicking a tab switches the code and the drawing together. The first tab is the netlist. <strong>×</strong> or a middle-click closes a tab.
+</li>
+<li>In the <strong>Library</strong> tab, click an included file's path to see the whole file.
+</li></ul>
+<h3 id="included-files-include-lib">Included files (<code>.include</code>, <code>.lib</code>)</h3>
+<ul>
+<li><strong>With <code>NetViz.bat</code>:</strong> included files are read from disk by themselves, wherever the <code>.include</code> and <code>.lib</code> lines point (relative paths such as <code>..\..\lib\x.cir</code> too, and the files those include).
+</li>
+<li><strong>With <code>index.html</code>:</strong> use <strong>File ▸ Add libraries…</strong> and pick the files. They are matched by file name and remembered (up to 4 MB).
+</li>
+<li><strong>Editing them:</strong> type in their tab; the drawing follows. Each file has its own undo, and Ctrl+S saves it. Simulate asks to save changed included files first, because the simulators read them from disk.
+</li>
+<li>A library added with <em>Add libraries…</em> is a copy in the browser: your changes stay there, and your file on disk is not touched.
+</li>
+<li>Files with characters NetViz cannot write back (some encrypted vendor models) stay read-only.
+</li></ul>
+<h3 id="changed-by-another-program">Changed by another program</h3>
+<p>With <code>NetViz.bat</code>, NetViz checks every few seconds whether the netlist or an included file changed on disk, and takes the new version over by itself (one undo step). If you have unsaved changes it asks: <strong>Reload</strong> or <strong>Keep mine</strong>. <strong>⟳</strong> next to the file name, <strong>File ▸ Reload from disk</strong> or <strong>F5</strong> reads everything again at once.</p>
+</section><section class="part" id="the-schematic">
+<h2>The schematic</h2>
+<h3 id="moving-around">Moving around</h3>
+<ul>
+<li><strong>Zoom:</strong> scroll. <strong>Fit</strong> (top right) shows everything.
+</li>
+<li><strong>Move the view:</strong> left-drag on empty space (like LTspice), drag with the wheel button, right-drag, or hold Space and drag.
+</li>
+<li><strong>Open a subcircuit:</strong> double-click it. <strong>↑ Top</strong> goes back.
+</li>
+<li><strong>Find:</strong> type in the <strong>Search</strong> box: a name (<code>R1</code>, <code>out</code>), a value (<code>10k</code> also finds <code>10000</code>), or a pin (<code>R1.2</code>, <code>XU1.OUT</code>). Start with <code>net:</code>, <code>dev:</code> or <code>pin:</code> to search only those. <strong>Enter</strong> steps to the next match.
+</li></ul>
+<h3 id="selecting">Selecting</h3>
+<ul>
+<li>Click a part or a wire to select it. Its lines are highlighted in the netlist and a details card opens.
+</li>
+<li>The <strong>details card</strong> shows the part's line, pins, value and model. For sources it names each waveform setting (PULSE, SIN, PWL…), works out frequency, duty cycle and the like, and draws a small preview. <strong>Show in waveform panel</strong> draws the ideal waveform, even without results.
+</li>
+<li><strong>Several parts:</strong> Ctrl+click (or Shift+click), or <strong>Ctrl+drag a box</strong>. Dragged to the right, the box picks parts wholly inside; dragged to the left, every part it touches. <strong>Edit ▸ Select all parts</strong> picks everything; <strong>Esc</strong> lets go.
+</li></ul>
+<h3 id="arranging-it-yourself">Arranging it yourself</h3>
+<ul>
+<li><strong>Drag</strong> a part to move it, or all picked parts together. A part dropped on another one goes to the nearest free spot.
+</li>
+<li><strong>R</strong> turns it 90° (Shift+R back), <strong>X</strong> flips it left–right, <strong>Y</strong> up–down, the <strong>arrow keys</strong> move it (Shift: five steps). Right-click a part for the same, and for <em>Back to its automatic place</em>.
+</li>
+<li><strong>IC size:</strong> a selected IC has a handle at its bottom-right corner. Drag it to make the box larger or smaller, as small as its pins and names allow.
+</li>
+<li>Your arrangement is kept <strong>in this browser</strong> for that netlist; the netlist file is not changed. <strong>Re-layout</strong> (or <strong>Edit ▸ Put moved parts back</strong>) returns to the automatic layout.
+</li>
+<li><strong>View ▸ Left-drag on empty space</strong> can make a plain left-drag draw the selection box instead (like KiCad).
+</li></ul>
+<h3 id="how-netviz-lays-out-circuits">How NetViz lays out circuits</h3>
+<ul>
+<li><strong>ICs:</strong> each part sits beside the IC pin it belongs to. Parts to ground or a supply hang from the pin's wire, and series parts lie in it. Decoupling capacitors form one block per supply.
+</li>
+<li><strong>Supplies and ground</strong> are drawn as symbols. In larger circuits, nets ending in VCC, VDD, GND or RTN with many connections, and any net with 20 or more, become symbols with their name.
+</li>
+<li><strong>Big circuits:</strong> pins of a net that are far apart get a <strong>blue tag with the net name</strong> instead of one long wire, like net labels on a paper schematic. Click a tag to highlight every place the net goes. Very long chains (ladder networks) are wrapped into rows, like lines of text.
+</li>
+<li><strong>Parts with several pins per terminal</strong> (a power MOSFET with D1/D2 and S1…S5, a diode with two cathodes) are drawn as one symbol. The extra pins sit beside the terminal, joined by a short bar.
+</li></ul>
+<h3 id="wrong-symbol">Wrong symbol?</h3>
+<p>Select the part (Ctrl+click to pick several), then click <strong>Symbol…</strong> (top right of the drawing, <strong>Edit ▸ Symbol</strong>, or right-click). Choose the symbol and which pin is which; <strong>+ add pin</strong> puts several pins on one terminal. NetViz writes the choice as a <code>* netviz:</code> comment line in the netlist, which SPICE ignores, so it travels with the file.</p>
+<h3 id="pictures">Pictures</h3>
+<p><strong>File ▸ Export drawing as SVG / PNG</strong> saves the schematic as a picture.</p>
+</section><section class="part" id="other-views">
+<h2>Other views</h2>
+<ul>
+<li><strong>Graph:</strong> parts and nets as boxes and lines. Drag boxes to move them; <strong>Re-layout</strong> starts over.
+</li>
+<li><strong>Checks:</strong> errors and warnings: floating nodes, a missing ground, <code>1M</code> that should be <code>1MEG</code>, wrong pin counts, voltage sources in a loop, the Greek letter μ (ngspice does not read it), and more. Click one to jump to its line.
+</li>
+<li><strong>Nets, Devices:</strong> tables of every net and every part. Click a row to select it.
+</li>
+<li><strong>Library:</strong> subcircuits, models, parameters, included files and simulation commands, with where each is defined.
+</li>
+<li><strong>Top level / Inside …</strong> (right of the tabs): pick which circuit to show.
+</li></ul>
+</section><section class="part" id="simulating">
+<h2>Simulating</h2>
+<h3 id="setting-up-once">Setting up (once)</h3>
+<ol>
+<li>Start NetViz with <code>NetViz.bat</code>.
+</li>
+<li>Click <strong>⚙</strong> next to <strong>▶ Simulate</strong>.
+</li>
+<li>Click <strong>Find automatically</strong>, or <strong>Browse…</strong> for each simulator, then <strong>Save</strong>:
+<ul>
+<li>ngspice: <code>ngspice_con.exe</code> in ngspice's <code>bin</code> folder (for example <code>C:\Spice64\bin\ngspice_con.exe</code>)
+</li>
+<li>LTspice: <code>LTspice.exe</code> (older versions: <code>XVIIx64.exe</code>)
+</li></ul>
+</li></ol>
+<p>The settings are kept in <code>%APPDATA%\NetViz\simulators.json</code>.</p>
+<h3 id="running">Running</h3>
+<ul>
+<li>Press <strong>▶ Simulate</strong> (Ctrl+Enter). It runs the text in the netlist box, saved or not.
+</li>
+<li><strong>Which simulator:</strong> by default the netlist decides (LTspice syntax → LTspice, else ngspice). The ⚙ settings can fix it to one.
+</li>
+<li><strong>While it runs</strong>, the results appear as they are computed. Plot a signal to watch it grow; the button shows how far the <code>.tran</code> run has got.
+</li>
+<li><strong>■ Stop</strong> ends a run. A time limit (120 s unless you change it) stops runaway ones.
+</li>
+<li><strong>Errors and warnings</strong> go to the <strong>Output</strong> tab, which opens by itself when there are no results. Click a message to jump to its line. The full log and the command used are underneath.
+</li></ul>
+<h3 id="where-the-results-go">Where the results go</h3>
+<ul>
+<li>As in LTspice, <strong>next to the netlist</strong>: <code>name.raw</code> and <code>name.log</code> beside <code>name.cir</code>. The next run replaces them.
+</li>
+<li>When there is no netlist file to put them beside (a pasted or dropped netlist), or the file cannot be written (open in another program), they stay in <code>%TEMP%\netviz-runs</code>, where the last 8 runs are kept. The Output tab says where they went.
+</li>
+<li>To keep them only in the temporary folder, untick <em>Save results next to the netlist</em> in the ⚙ settings.
+</li></ul>
+<h3 id="included-files-when-simulating">Included files when simulating</h3>
+<ul>
+<li>Relative <code>.include</code> and <code>.lib</code> paths are looked up in the netlist's folder, so open the netlist with <strong>File ▸ Open netlist…</strong>.
+</li>
+<li>For a dropped or pasted netlist, the Output tab offers <strong>Choose folder…</strong> when an include is missing.
+</li>
+<li>Files added with <em>Add libraries…</em> are used too.
+</li></ul>
+<h3 id="good-to-know">Good to know</h3>
+<ul>
+<li>ngspice with a <code>.control</code> block: the block decides what runs. When it has no <code>write</code> line, NetViz adds one so the results come back.
+</li>
+<li>NetViz runs a copy of your netlist. It changes only what the simulator needs: relative include paths, a title line when the first line is a part, and the Greek letter μ, written as <code>u</code> for ngspice.
+</li></ul>
+</section><section class="part" id="results-and-waveforms">
+<h2>Results and waveforms</h2>
+<h3 id="loading-results">Loading results</h3>
+<ul>
+<li>After <strong>▶ Simulate</strong> they load by themselves.
+</li>
+<li><strong>File ▸ Load results…</strong> (or drop a <code>.raw</code> on the page) opens results from LTspice or ngspice run elsewhere. For LTspice <code>.step</code> runs, also add the <code>.log</code>, so the runs get their names.
+</li>
+<li>Big results (hundreds of MB or GB) stay on disk with <code>NetViz.bat</code>. NetViz shows an overview that keeps every peak, and fetches full detail when you zoom in.
+</li></ul>
+<h3 id="on-the-circuit">On the circuit</h3>
+<ul>
+<li>Wires are colored by voltage and labeled with their value. Transistors get a badge with their region (<code>sat</code>, <code>lin</code>, <code>off</code>, <code>act</code>…).
+</li>
+<li>The slider in the results bar picks the moment shown.
+</li></ul>
+<h3 id="plotting">Plotting</h3>
+<ul>
+<li><strong>Click a net</strong> (voltage) or a part (current) to add its waveform to the selected pane.
+</li>
+<li>The <strong>Plot</strong> box lists every signal; type to narrow the list, Enter to plot. Typing an expression such as <code>V(out)-V(in)</code> offers to plot that.
+</li>
+<li><strong>Add traces…</strong> (Simulate menu, or right-click the chart), like LTspice: every signal with a filter (<code>V(*out*)</code>). Click names to build an expression line, double-click to plot at once.
+</li>
+<li><strong>Edit a trace:</strong> right-click its name in the legend to change its expression or color, or to delete it.
+</li></ul>
+<h3 id="the-waveform-panel">The waveform panel</h3>
+<ul>
+<li><strong>Zoom:</strong> scroll over the chart, or drag across it. <strong>F</strong>, a double-click or <strong>Fit</strong> shows everything. <strong>Shift+scroll</strong> moves along.
+</li>
+<li>Click the chart to set the moment shown on the circuit.
+</li>
+<li><strong>Panes:</strong> <strong>⋯ ▸ Add a plot pane below</strong>, <strong>⋯ ▸ Remove this pane</strong>. Click a pane to select it; drag a trace's name to another pane to move it. Panes share the time axis.
+</li>
+<li><strong>□</strong> maximizes the panel (<strong>Esc</strong> to go back). <strong>⋯ ▸ Save these traces as CSV</strong> saves a table for Excel.
+</li></ul>
+<h3 id="cursors-measurements-expressions">Cursors, measurements, expressions</h3>
+<ul>
+<li><strong>Cursors:</strong> A and B, dragged along the chart. The table under the chart shows each trace at A and B, the difference, Δt and 1/Δt.
+</li>
+<li><strong>Measure:</strong> min, max, average, RMS, peak-to-peak, and for time results frequency, period, duty cycle, rise and fall time, overshoot and more. <strong>Choose…</strong> picks which. They are measured between A and B when the cursors are on, otherwise over the visible range.
+</li>
+<li><strong>Expressions:</strong> <code>V(out)-V(in)</code>, <code>V(out)*I(R1)</code> (power), <code>db(V(out)/V(in))</code> (AC gain), <code>idt(I(C1))</code> (charge). Functions: <code>abs sqrt exp ln log10 sin cos tan atan sgn min max db mag re im ph ddt idt</code>.
+</li></ul>
+</section><section class="part" id="mouse-and-keys">
+<h2>Mouse and keys</h2>
+<div class="tbl"><table><thead><tr><th>Where</th><th>Action</th><th>What it does</th></tr></thead><tbody><tr><td>Drawing</td><td>Click a part or wire</td><td>select it; with results, plot it</td></tr><tr><td>Drawing</td><td>Ctrl+click, Ctrl+drag a box</td><td>pick several parts</td></tr><tr><td>Drawing</td><td>Drag a part</td><td>move it (or all picked parts)</td></tr><tr><td>Drawing</td><td>R, Shift+R / X, Y</td><td>turn / flip the selected parts</td></tr><tr><td>Drawing</td><td>Arrow keys (Shift: 5 steps)</td><td>move the selected parts</td></tr><tr><td>Drawing</td><td>Drag the corner of a selected IC</td><td>make it larger or smaller</td></tr><tr><td>Drawing</td><td>Double-click a subcircuit</td><td>open it, with its code in a tab</td></tr><tr><td>Drawing</td><td>Scroll; wheel-button, right or Space+drag</td><td>zoom; move the view</td></tr><tr><td>Netlist</td><td>Ctrl+click a name, F12</td><td>go to its definition</td></tr><tr><td>Netlist</td><td>Ctrl+S, Ctrl+Shift+S</td><td>save, save as</td></tr><tr><td>Netlist</td><td>Ctrl+Z, Ctrl+Y</td><td>undo, redo</td></tr><tr><td>Netlist</td><td>Ctrl+F, Ctrl+H</td><td>find, replace</td></tr><tr><td>Waveforms</td><td>Scroll, drag across; F</td><td>zoom; fit</td></tr><tr><td>Waveforms</td><td>Right-click the chart</td><td>add traces</td></tr><tr><td>Anywhere</td><td>Ctrl+Enter</td><td>simulate</td></tr><tr><td>Anywhere</td><td>Ctrl+O</td><td>open a netlist</td></tr><tr><td>Anywhere</td><td>F5</td><td>reload the netlist and its included files</td></tr></tbody></table></div>
+</section><section class="part" id="troubleshooting">
+<h2>Troubleshooting</h2>
+<ul>
+<li><strong>The page says "Scripts are not running":</strong> it was opened in a preview (a mail program, Teams, a file preview). Save the folder to disk and open it from there.
+</li>
+<li><strong>▶ Simulate does not run anything:</strong> NetViz was opened with <code>index.html</code>. Close it and double-click <code>NetViz.bat</code>.
+</li>
+<li><strong><code>NetViz.bat</code> shows "NetViz needs Python 3":</strong> the <code>python</code> folder is missing. Unzip NetViz again with all its folders.
+</li>
+<li><strong>"Include file not found":</strong> open the netlist with <strong>File ▸ Open netlist…</strong> (so NetViz knows its folder), or use <strong>Choose folder…</strong> in the Output tab, or <strong>Add libraries…</strong>.
+</li>
+<li><strong>Save downloads a file instead of saving:</strong> start NetViz with <code>NetViz.bat</code> and open the netlist with <strong>File ▸ Open netlist…</strong>.
+</li>
+<li><strong>Results did not appear next to the netlist:</strong> the Output tab says why (no netlist file, or the <code>.raw</code> is open in another program).
+</li>
+<li><strong>A file window does not appear:</strong> look behind the NetViz window or on the taskbar.
+</li>
+<li><strong>Something else went wrong with the helper:</strong> its log is <code>%TEMP%\netviz-runs\helper.log</code>.
+</li>
+<li><strong>Check that NetViz works:</strong> open <code>tests.html</code>; it should say "… passed, 0 failed".
+</li></ul>
+</section><section class="part" id="sharing-netviz">
+<h2>Sharing NetViz</h2>
+<ol>
+<li>Zip the whole <code>netviz</code> folder (right-click → <em>Send to</em> → <em>Compressed (zipped) folder</em>).
+</li>
+<li>Send the zip. The other person unzips it and double-clicks <code>NetViz.bat</code> (or <code>index.html</code>).
+</li></ol>
+<p>The files must stay together in one folder:</p>
+<div class="tbl"><table><thead><tr><th>File</th><th>What it is</th></tr></thead><tbody><tr><td><code>index.html</code></td><td>NetViz itself</td></tr><tr><td><code>NetViz.bat</code>, <code>serve.py</code>, <code>rawtools.py</code></td><td>Start NetViz with the helper (simulate, save, big results)</td></tr><tr><td><code>python\</code></td><td>Portable Python 3.15 from python.org, with its <code>LICENSE.txt</code>; used by <code>NetViz.bat</code></td></tr><tr><td><code>guide.html</code>, <code>README.md</code></td><td>This guide</td></tr><tr><td><code>style.css</code>, <code>*.js</code></td><td>The program</td></tr><tr><td><code>samples.js</code></td><td>Example circuits</td></tr><tr><td><code>tests.html</code>, <code>tests.js</code>, <code>test_serve.py</code></td><td>Self-tests</td></tr><tr><td><code>make_guide.py</code></td><td>Makes <code>guide.html</code> from <code>README.md</code></td></tr><tr><td><code>LICENSE</code></td><td>The license (MIT)</td></tr></tbody></table></div>
+<h3 id="example-netlists">Example netlists</h3>
+<p>The samples in <strong>File ▸ Samples</strong> are small textbook circuits written for NetViz. For more, use the simulators' own public examples:</p>
+<ul>
+<li><strong>ngspice:</strong> <a href="https://sourceforge.net/p/ngspice/ngspice/ci/master/tree/examples/" target="_blank" rel="noopener">example netlists in the ngspice source</a>, and the <a href="https://ngspice.sourceforge.io/docs.html" target="_blank" rel="noopener">ngspice manual</a>.
+</li>
+<li><strong>LTspice:</strong> example circuits come with LTspice. Open one, choose <em>View → SPICE Netlist</em>, and open that netlist in NetViz.
+</li></ul>
+</section><section class="part" id="privacy-and-limits">
+<h2>Privacy and limits</h2>
+<ul>
+<li><strong>Offline and private:</strong> everything happens on your computer. Settings, the last netlist and added libraries are kept in the browser's storage on that computer only.
+</li>
+<li><strong>The netlist is the source:</strong> moving parts only changes the picture, never the circuit.
+</li>
+<li><strong>Supported:</strong> ngspice and LTspice netlists, from small circuits to sheets with several hundred parts. Not supported: HSPICE and Spectre syntax, and LTspice <code>.asc</code> schematic files (open the netlist instead: in LTspice, <em>View → SPICE Netlist</em>).
+</li>
+<li><strong>Netlists can run programs:</strong> an ngspice <code>.control</code> block can start other programs (<code>shell</code>). Treat netlists from unknown sources like scripts.
+</li></ul>
+</section><section class="part" id="for-developers">
+<h2>For developers</h2>
+<p>Plain JavaScript, no build step, no dependencies.</p>
+<ul>
+<li><code>python\python.exe serve.py</code> serves NetViz at http://127.0.0.1:8765 and runs the simulators, without opening a window. <code>--app</code> is what <code>NetViz.bat</code> uses.
+</li>
+<li>Tests: <code>tests.html</code> in the browser, and <code>python\python.exe test_serve.py</code> for the helper.
+</li>
+<li>After editing this guide, run <code>python\python.exe make_guide.py</code> to update <code>guide.html</code>.
+</li></ul>
+</section><section class="part" id="license">
+<h2>License</h2>
+<p>NetViz: MIT, see <code>LICENSE</code>. The Python in the <code>python</code> folder: the Python Software Foundation License, in <code>python\LICENSE.txt</code>.</p>
+</section>
+<p class="none" id="none">Nothing in the guide matches.</p>
+</main>
+</div>
+<a class="top" href="#">↑ Top</a>
+<script>
+(function () {
+  // the contents list follows the part being read
+  const links = [...document.querySelectorAll('#toc a')], byId = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  const seen = new IntersectionObserver(es => {
+    for (const e of es) if (e.isIntersecting) {
+      links.forEach(a => a.classList.remove('on'));
+      const a = byId.get(e.target.id); if (a) a.classList.add('on');
+    }
+  }, { rootMargin: '0px 0px -70% 0px' });
+  document.querySelectorAll('.part, h3[id]').forEach(el => seen.observe(el));
+  // search: only the parts that contain every word stay; the words are marked
+  const q = document.getElementById('q'), parts = [...document.querySelectorAll('.part')];
+  const plain = parts.map(p => p.innerHTML);
+  q.addEventListener('input', () => {
+    const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let any = false;
+    parts.forEach((p, k) => {
+      p.innerHTML = plain[k];
+      const hit = !words.length || words.every(w => p.textContent.toLowerCase().includes(w));
+      p.classList.toggle('hide', !hit);
+      const li = byId.get(p.id) && byId.get(p.id).parentElement;
+      if (li) li.classList.toggle('hide', !hit);
+      if (hit) any = true;
+      if (hit && words.length) mark(p, words);
+    });
+    links.forEach(a => { const li = a.parentElement; if (li.classList.contains('l3')) { const t = document.getElementById(a.getAttribute('href').slice(1)); li.classList.toggle('hide', !!(t && t.closest('.part.hide'))); } });
+    document.getElementById('none').style.display = any ? 'none' : 'block';
+  });
+  function mark(root, words) {
+    const re = new RegExp('(' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
+    while (walk.nextNode()) nodes.push(walk.currentNode);
+    for (const n of nodes) {
+      if (!re.test(n.nodeValue)) continue;
+      re.lastIndex = 0;
+      const span = document.createElement('span');
+      span.innerHTML = n.nodeValue.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(re, '<mark>$1</mark>');
+      n.replaceWith(...span.childNodes);
+    }
+  }
+})();
+</script>
+</body>
+</html>

@@ -125,6 +125,23 @@
     for (const c of circuits) {
       const nets = Object.values(c.nets);
 
+      // R, C and L with the value right behind the node: b{1k} (D73)
+      const glued = c.devices.filter(d => /^[rcl]$/.test(d.letter) && /^\S+[\s,]+[^\s,]+[\s,]+[^\s,={}]*[^\s,={}*\/]\{/.test(d.text));
+      if (glued.length) {
+        const some = glued.slice(0, 5).map(d => d.name).join(', ') + (glued.length > 5 ? ` and ${glued.length - 5} more` : '');
+        add(lt ? 'info' : 'warning', 'glued-value', `${some}${inName(c)}: there is no space between the node and the value in {}. LTspice reads this as two words, but ngspice stops with "Missing token". Put a space before the {.`, at(glued[0], c));
+      }
+
+      // The Greek letter mu (U+03BC) as micro: LTspice reads it, ngspice does not (it warns and drops the value). The
+      // helper writes u instead when it runs ngspice, but only in the netlist itself, not in files it includes (D83)
+      const greek = c.devices.filter(d => /\dμ/.test(d.text || ''));
+      if (greek.length) {
+        const some = greek.slice(0, 5).map(d => d.name).join(', ') + (greek.length > 5 ? ` and ${greek.length - 5} more` : '');
+        const inFile = greek.some(d => d.file);
+        add(lt || !inFile ? 'info' : 'warning', 'greek-mu', `${some}${inName(c)}: the value uses the Greek letter μ for micro. LTspice reads it, ngspice does not. ` +
+          (inFile ? 'In an included file, write u (or the micro sign µ) instead.' : 'NetViz writes u instead when it runs ngspice; your file keeps μ.'), at(greek[0], c));
+      }
+
       // Duplicate device names
       const seen = new Map();
       for (const d of c.devices) {
@@ -234,10 +251,11 @@
           if (raw == null) {
             if (!d.model) add('error', 'no-value', `${d.name} has no value.`, at(d, c));
           } else {
-            const lit = P.parseNumber(raw);
+            const bare = String(raw).replace(/^\{\s*([^{}]*?)\s*\}$/, '$1'); // {1M} is read like 1M
+            const lit = P.parseNumber(bare);
             const unit = UNIT[d.kind];
             if (d.kind === 'resistor' && lit && lit.suffix === 'M') {
-              const num = String(raw).replace(/M[\s\S]*$/, '');
+              const num = bare.replace(/M[\s\S]*$/, '');
               add('warning', 'milli-mega', `${d.name} = ${raw} is read as ${P.fmtEng(lit.value)}${unit} (M means milli). For megaohms write ${num}Meg.`, at(d, c));
             }
             if (d.kind === 'capacitor' && lit && lit.suffix === 'F') {

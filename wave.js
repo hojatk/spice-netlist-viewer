@@ -4,7 +4,7 @@
  *   - 2px lines, recessive grid, legend always shown for 2+ traces, direct end labels for up to 4
  *   - crosshair + tooltip on hover; click sets the cursor (the moment shown on the circuit)
  *   - zoom (D47): drag across the chart to zoom to that x range, double-click to show everything again,
- *     Ctrl+scroll (or pinch) zooms around the mouse, Shift+scroll moves a zoomed window; y follows the visible data
+ *     scroll (or pinch) zooms around the mouse, Shift+scroll moves a zoomed window; y follows the visible data
  * Exposes window.NetVizWave = { mount, zoomAt, panBy, clampRange, fmtTick, linTicks, logTicks }.
  */
 (function (root) {
@@ -303,11 +303,26 @@
 
     // zoom readout, CSV and maximize, at the right end of the legend
     function tools() {
-      const help = 'Drag across the chart to zoom to that range · double-click to show everything · Ctrl+scroll to zoom · Shift+scroll to move when zoomed';
+      const help = 'Scroll to zoom in and out · drag across the chart to zoom to that range · Fit, F or double-click to show everything · Shift+scroll to move when zoomed';
+      // Fit: always there (like the schematic's), so getting back to the whole range never needs scrolling
+      const fit = h('button', {
+        type: 'button', class: 'wv-btn', disabled: !range,
+        title: range ? 'Zoom out to show the whole range (F, or double-click the chart)' : 'Showing the whole range',
+        onclick: () => setRange(null),
+      }, 'Fit');
+      fit.title += '\n' + help;
       const zoom = range
-        ? [h('span', { class: 'wv-zoom', title: 'Range shown. ' + help }, `${fmtX(range[0])} – ${fmtX(range[1])}`),
-          h('button', { type: 'button', class: 'wv-btn', title: 'Show the whole range (or double-click the chart)', onclick: () => setRange(null) }, 'Reset zoom')]
-        : [h('span', { class: 'wv-hint', title: help }, 'Drag to zoom')];
+        ? [h('span', { class: 'wv-zoom', title: 'Range shown. ' + help }, `${fmtX(range[0])} – ${fmtX(range[1])}`), fit]
+        : [fit];
+      // the less used ones in a "⋯" menu (D66)
+      const Menu = typeof NVMenu !== 'undefined' ? NVMenu : null;
+      const more = Menu ? h('button', {
+        type: 'button', class: 'wv-btn wv-more', title: 'More: CSV, plot panes', 'aria-label': 'More waveform tools', 'aria-haspopup': 'menu',
+        onclick: (e) => Menu.dropdown(e.currentTarget, [
+          { label: 'Save these traces as CSV…', action: downloadCSV },
+          ...(o.moreItems ? ['sep', ...o.moreItems()] : []),
+        ]),
+      }, '⋯') : null;
       return h('span', { class: 'wv-tools' }, ...zoom,
         h('button', {
           type: 'button', class: 'wv-btn', 'aria-pressed': String(cursorsOn),
@@ -319,12 +334,15 @@
           title: 'Measurements of each trace (min, max, average, RMS, frequency, duty cycle, rise time…) over the visible range or between the cursors',
           onclick: () => { measureOn = !measureOn; drawLegend(); drawMeasure(); tellMeasure(); },
         }, 'Measure'),
-        h('button', { type: 'button', class: 'wv-btn', title: 'Download these traces as a CSV table', onclick: downloadCSV }, 'CSV'),
+        o.onPlotMenu ? h('button', { type: 'button', class: 'wv-btn', title: 'Add signals or expressions to this pane (or right-click the chart)', onclick: () => o.onPlotMenu() }, 'Add traces…') : null,
+        more || h('button', { type: 'button', class: 'wv-btn', title: 'Download these traces as a CSV table', onclick: downloadCSV }, 'CSV'),
+        ...(!more && o.extraTools ? o.extraTools() : []),
         o.onMaximize ? h('button', {
           type: 'button', class: 'wv-btn wv-max', 'aria-pressed': String(!!o.maximized),
-          title: o.maximized ? 'Back to the schematic and the netlist (Esc)' : 'Give the waveforms the whole window',
+          'aria-label': o.maximized ? 'Restore' : 'Maximize',
+          title: o.maximized ? 'Restore: back to the schematic and the netlist (Esc)' : 'Maximize: give the waveforms the whole window',
           onclick: () => o.onMaximize(!o.maximized),
-        }, o.maximized ? 'Restore' : 'Maximize') : null);
+        }, o.maximized ? '❐' : '□') : null);
     }
 
     function drawLegend() {
@@ -344,7 +362,17 @@
           tools());
         return;
       }
-      const items = o.traces.map(t => h('span', { class: 'wv-item' },
+      // with several panes, a trace's name can be dragged to another pane (D59); right-click or double-click edits it (D61)
+      const editable = t => o.onEditTrace && t.pinned && !String(t.key).startsWith('ideal:');
+      const drag = t => Object.assign(o.dragTraces && t.pinned ? {
+        draggable: 'true',
+        ondragstart: e => { e.dataTransfer.setData('text/x-netviz-trace', t.key); e.dataTransfer.effectAllowed = 'move'; },
+      } : {}, editable(t) ? {
+        title: 'Right-click or double-click: change the expression or the color, or delete' + (o.dragTraces ? ' · drag to another pane to move it' : ''),
+        oncontextmenu: e => { e.preventDefault(); o.onEditTrace(t.key); },
+        ondblclick: e => { if (e.target.closest('button')) return; e.preventDefault(); o.onEditTrace(t.key); },
+      } : {});
+      const items = o.traces.map(t => h('span', Object.assign({ class: 'wv-item' + (o.dragTraces && t.pinned ? ' wv-drag' : '') + (editable(t) ? ' wv-edit' : '') }, drag(t)),
         h('span', { class: 'wv-swatch', style: `background:${t.color}` }),
         h('span', { class: 'wv-name' }, t.label),
         h('span', { class: 'wv-val' }, cursor != null ? fmtY(t.y[cursor], t.unit) : ''),
@@ -734,16 +762,34 @@
       if (preClick != null && preClick !== cursor) { cursor = preClick; if (o.onCursor) o.onCursor(cursor); }
       setRange(null);
     });
-    // Ctrl+scroll (or a pinch): zoom around the mouse; Shift+scroll or a sideways swipe: move a zoomed window
+    // scroll (with or without Ctrl, or a pinch): zoom in and out around the mouse, like the schematic;
+    // Shift+scroll or a sideways swipe: move a zoomed window
     plotBox.addEventListener('wheel', e => {
       if (!geom) return;
-      const zoomKey = e.ctrlKey || e.metaKey, sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-      if (!zoomKey && !(range && (e.shiftKey || sideways))) return;
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY), move = e.shiftKey || sideways;
+      const zoomKey = !move || e.ctrlKey || e.metaKey;
+      if (!zoomKey && !range) return;
       e.preventDefault();
       const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; // lines or pages -> pixels
       if (zoomKey) setRange(zoomAt(full, range, xAtPx(clampPx(plotPx(e))), Math.exp(e.deltaY * unit * 0.002), o.logX), true);
       else setRange(panBy(full, range, ((sideways ? e.deltaX : e.deltaY) * unit) / geom.pw, o.logX), true);
     }, { passive: false });
+
+    // right-click on the chart: add traces (like LTspice) (D61)
+    plotBox.addEventListener('contextmenu', e => { if (o.onPlotMenu) { e.preventDefault(); o.onPlotMenu(); } });
+    // F (mouse over the chart, not typing): fit the whole range
+    let hover = false;
+    plotBox.addEventListener('pointerenter', () => { hover = true; });
+    plotBox.addEventListener('pointerleave', () => { hover = false; });
+    const onKey = e => {
+      if (!hover || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'f' && e.key !== 'F')) return;
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (!range) return;
+      e.preventDefault();
+      setRange(null);
+    };
+    document.addEventListener('keydown', onKey);
 
     const ro = new ResizeObserver(schedule);
     ro.observe(plotBox);
@@ -752,9 +798,20 @@
     render();
     return {
       setCursor(i) { cursor = i; placeCursor(); drawLegend(); },
+      // the zoom of another pane (panes share the x axis); does not report back through onZoom
+      setRange(r) {
+        const next = clampRange(full, r, o.logX);
+        if (!next && !range) return;
+        if (next && range && next[0] === range[0] && next[1] === range[1]) return;
+        range = next;
+        schedule();
+        drawLegend();
+        if (!cursorsOn) measureSoon();
+      },
       destroy() {
         ro.disconnect();
         document.removeEventListener('pointerdown', closeChooser);
+        document.removeEventListener('keydown', onKey);
         if (raf) cancelAnimationFrame(raf);
         if (measRaf) cancelAnimationFrame(measRaf);
         raf = measRaf = 0;

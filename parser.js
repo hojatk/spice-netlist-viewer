@@ -65,23 +65,27 @@
   }
 
   // Split on spaces/commas outside (), {} and quotes. Joins "a = b" -> "a=b" and "SIN (..)" -> "SIN(..)".
+  // On device lines a "{" right after a name starts a new word, and so does a name= right after "}", as in LTspice:
+  // "R1 a b{1k}tc=0" is node b, value {1k}, tc=0. Values such as x={..}, -{..} or 2*{..} stay whole (D73).
   function tokenizeLine(line) {
-    const raw = [];
-    let cur = '', dp = 0, db = 0, quote = null;
+    const raw = [], glue = !/^\s*\./.test(line);
+    let cur = '', dp = 0, db = 0, quote = null, last = ''; // last: cur's last character (asking cur itself copies it: slow on long lines)
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
-      if (quote) { cur += ch; if (ch === quote) quote = null; continue; }
-      if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+      if (quote) { cur += ch; last = ch; if (ch === quote) quote = null; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; cur += ch; last = ch; continue; }
+      if (glue && cur && dp === 0 && db === 0 && ((ch === '{' && /\w/.test(cur) && !/^[-+]|[=*^('"{}]|\/$/.test(cur)) ||
+        (last === '}' && cur[0] === '{' && /^[a-z_]\w*\s*=(?!=)/i.test(line.slice(i, i + 80))))) { raw.push(cur); cur = ''; last = ''; }
       if (ch === '(') dp++;
       else if (ch === ')') dp = Math.max(0, dp - 1);
       else if (ch === '{') db++;
       else if (ch === '}') db = Math.max(0, db - 1);
       if (dp === 0 && db === 0 && (ch === ' ' || ch === '\t' || ch === ',')) {
         if (cur) raw.push(cur);
-        cur = '';
+        cur = ''; last = '';
         continue;
       }
-      cur += ch;
+      cur += ch; last = ch;
     }
     if (cur) raw.push(cur);
 
@@ -347,7 +351,7 @@
       refs: newRefs(), line: ln.line, endLine: ln.endLine, text: ln.text,
     };
     const problem = (sev, msg) => ir.diagnostics.push(ln.file
-      ? { severity: 'info', rule: 'parse', message: `${ln.file} (line ${ln.fileLine}): ${msg}`, line: ln.line, circuit: circ.name, device: name }
+      ? { severity: 'info', rule: 'parse', message: `${ln.file} (line ${ln.fileLine}): ${msg}`, line: ln.line, file: ln.file, fileLine: ln.fileLine, circuit: circ.name, device: name }
       : { severity: sev, rule: 'parse', message: msg, line: ln.line, circuit: circ.name, device: name });
     const rest = toks.slice(1);
     const { pos, kv } = splitArgs(rest);
@@ -719,8 +723,8 @@
       if (t[0] === '*') {
         const nm = /^\*\s*netviz:\s*(.*)$/i.exec(t);
         if (nm) notes.push({ text: nm[1].trim(), line: lineNo });
-        // "* MW:PinRole: OUT = OUT" inside a .subckt: which side of the box each pin goes on
-        const pr = /^\*\s*MW:PinRole:\s*([A-Za-z_]+)\s*=\s*(.+)$/i.exec(t);
+        // "* PinRole: OUT = VOUT" inside a .subckt, also with a tool's prefix ("* ABC:PinRole: ..."): which side of the box each pin goes on
+        const pr = /^\*\s*(?:\w+:)?PinRole:\s*([A-Za-z_]+)\s*=\s*(.+)$/i.exec(t);
         if (pr) logical.push({ text: `.__pinrole ${pr[1]} ${pr[2].replace(/,/g, ' ')}`, line: lineNo, endLine: lineNo });
         continue;
       }
@@ -752,7 +756,7 @@
     let libCtx = null;
     const diag = (severity, message, line, extra) => {
       if (libCtx) { severity = 'info'; message = `${libCtx.file} (line ${libCtx.fileLine}): ${message}`; line = libCtx.line; }
-      ir.diagnostics.push(Object.assign({ severity, rule: 'parse', message, line, circuit: '(top)' }, extra));
+      ir.diagnostics.push(Object.assign({ severity, rule: 'parse', message, line, circuit: '(top)' }, libCtx ? { file: libCtx.file, fileLine: libCtx.fileLine } : null, extra));
     };
 
     const lg = logicalLines(text, opts, diag);
@@ -795,7 +799,7 @@
       const outer = libCtx ? libCtx.line : ln.line;
       for (const l of libLines(f, section)) {
         libCtx = { file: f.name, fileLine: l.line, line: outer, kind: saved ? saved.kind : kind };
-        handle({ text: l.text, line: outer, endLine: outer, file: f.name, fileLine: l.line });
+        handle({ text: l.text, line: outer, endLine: outer, file: f.name, fileLine: l.line, fileEnd: l.endLine });
       }
       libCtx = saved;
       loading.delete(key);
@@ -858,6 +862,7 @@
           skipping = false;
           if (c === dummy) break;
           c.endLine = ln.line;
+          if (c.lib && ln.file === c.lib) c.fileEnd = ln.fileLine;
           if (toks[1] && toks[1].toLowerCase() !== c.key) diag('warning', `".ends ${toks[1]}" closes .subckt ${c.name}.`, ln.line);
           break;
         }
@@ -869,7 +874,7 @@
           const prev = cur.models[m.key];
           if (libCtx) {
             if (prev) break; // the netlist's own (or an earlier) definition wins
-            m.lib = libCtx.file; m.fileLine = ln.fileLine;
+            m.lib = libCtx.file; m.fileLine = ln.fileLine; m.fileEnd = ln.fileEnd;
           } else if (prev && !prev.lib) diag('warning', `Model ${m.name} is defined twice (lines ${prev.line} and ${ln.line}).`, ln.line, where);
           cur.models[m.key] = m;
           break;
@@ -882,7 +887,7 @@
             const k = kv[1].toLowerCase();
             if (libCtx && cur.params[k]) continue;
             const p = mkParam(kv[1], kv[2], ln.line, cur.name);
-            if (libCtx) p.lib = libCtx.file;
+            if (libCtx) { p.lib = libCtx.file; p.fileLine = ln.fileLine; p.fileEnd = ln.fileEnd; }
             cur.params[k] = p;
           }
           break;
@@ -936,7 +941,7 @@
         libCtx = ln.file ? { file: ln.file, fileLine: ln.fileLine, line: ln.line } : null;
         const d = parseDevice(ln, c, ir, scope);
         d.text = ln.text; // the whole line, continuation lines joined (for the details card)
-        if (ln.file) { d.file = ln.file; d.fileLine = ln.fileLine; }
+        if (ln.file) { d.file = ln.file; d.fileLine = ln.fileLine; d.fileEnd = ln.fileEnd; }
         c.devices.push(d);
       }
       libCtx = null;
@@ -1068,13 +1073,18 @@
   const FF_D = /^(d|data|din|d0|in)$/i;
   const GATE_IN_RE = /^(in\d*|i\d*|[a-h]|[a-h]\d|d\d*|input\d*)$/i;
 
-  // Best guess of terminal -> pin index from pin names. Returns {map: {term: index}, extras: [index]}.
+  // Best guess of terminal -> pin index from pin names. Returns {map: {term: index}, extras: [index], joined: {term: [index]}}.
+  // joined (D64): a terminal with several pins (a MOSFET's D1, D2; a diode's A1, A2): the first is in map, the rest here.
   function guessMap(symName, pinNames, skip) {
     const sym = SYMBOLS[symName];
-    const map = {}, used = new Set(skip || []);
-    const take = (term, re) => {
+    const map = {}, joined = {}, used = new Set(skip || []);
+    const take = (term, re, many) => {
       const hits = pinNames.map((n, i) => (re.test(n) && !used.has(i) ? i : -1)).filter(i => i >= 0);
-      if (hits.length === 1) { map[term] = hits[0]; used.add(hits[0]); }
+      if (hits.length === 1 || (many && hits.length > 1)) {
+        map[term] = hits[0];
+        if (hits.length > 1) joined[term] = hits.slice(1);
+        hits.forEach(i => used.add(i));
+      }
     };
     if (sym.kind === 'gate') {
       for (const t of ['en', 'vcca', 'vccb']) if (sym.terms.includes(t)) take(t, TERM_RE[t]);
@@ -1087,11 +1097,12 @@
       for (const t of ['clk', 'en', 'set', 'rst', 'qb', 'q', 'j', 'k', 't', 's', 'r']) if (sym.terms.includes(t)) take(t, TERM_RE[t]);
       if (sym.terms.includes('d')) take('d', FF_D);
     } else {
-      // twice: a pin taken by one terminal (e.g. KS) can make another one unique (S)
-      for (let pass = 0; pass < 2; pass++) for (const t of sym.terms) if (TERM_RE[t] && map[t] == null) take(t, TERM_RE[t]);
+      // twice: a pin taken by one terminal (e.g. KS) can make another one unique (S); then several pins of one
+      // terminal (D1, D2) go together
+      for (let pass = 0; pass < 3; pass++) for (const t of sym.terms) if (TERM_RE[t] && map[t] == null) take(t, TERM_RE[t], pass === 2);
     }
     const extras = pinNames.map((n, i) => i).filter(i => !used.has(i));
-    return { map, extras };
+    return { map, extras, joined };
   }
   const skipOf = d => d.pins.map((p, i) => i).filter(i => unusedPin(d, i));
 
@@ -1131,10 +1142,17 @@
   function makeView(symName, map, extras, more) {
     const sym = SYMBOLS[symName];
     const terms = sym.terms.filter(t => map[t] != null);
+    // more pins on a terminal (D64): only for terminals that are drawn, never the main pin again
+    const joined = {};
+    for (const [t, list] of Object.entries((more && more.joined) || {})) {
+      if (map[t] == null) continue;
+      const l = [...new Set(list)].filter(i => i !== map[t] && !Object.values(map).includes(i));
+      if (l.length) joined[t] = l;
+    }
     return Object.assign({
       sym: symName, kind: sym.kind, gate: sym.gate || null, polarity: sym.polarity || null, variant: sym.variant || null,
       terms, order: terms.map(t => map[t]), names: terms.map(t => t.toUpperCase()), extras: extras || [],
-    }, more);
+    }, more, { joined });
   }
 
   const OPAMP_NAME = /opamp|op-?amp|universalopamp|^lt1\d{3}|^lt6\d{3}|^ltc6\d{3}|^ad8\d{2}|^ada4|^opa\d|^tl0[78]\d|^lm(358|324|741|833|6\d{3})|^ua741|^mcp6\d{3}|^tlv\d{3,4}|^ne5532/i;
@@ -1191,7 +1209,7 @@
     if (sub) {
       const g = guessMap(symName, sub.ports);
       const complete = sym.need.every(t => g.map[t] != null) && (sym.extras || !g.extras.length);
-      if (complete) return makeView(symName, g.map, g.extras, { source: 'auto' });
+      if (complete) return makeView(symName, g.map, g.extras, { source: 'auto', joined: g.joined });
       if (opts && opts.strict) return null;
     }
     const p = positionalMap(symName, d.pins.length);
@@ -1212,7 +1230,7 @@
           : L.kind === 'bjt' ? (/^P/i.test(L.polarity || '') ? 'pnp' : 'npn') : (/^P/i.test(L.polarity || '') ? 'pjf' : 'njf');
         const map = {};
         L.names.forEach((t, i) => { map[t.toLowerCase()] = L.order[i]; });
-        return makeView(sym, map, [], { polarity: L.polarity, guessed: !!L.guessed, source: 'auto' });
+        return makeView(sym, map, [], { polarity: L.polarity, guessed: !!L.guessed, source: 'auto', joined: L.joined || {} });
       }
       const n = d.pins.length, ports = sub ? sub.ports : null;
       // parts recognized by their name
@@ -1457,21 +1475,27 @@
         if (!sym.kind) { d.asDevice = null; d.forcedBox = true; continue; }
         const pinNames = d.pins.map(p => p.name);
         const given = Object.keys(kv).filter(k => k !== 'symbol' && k !== 'subckt');
-        let base = given.length ? { map: {}, extras: [] } : guessMap(symName, pinNames, skipOf(d));
+        let base = given.length ? { map: {}, extras: [], joined: {} } : guessMap(symName, pinNames, skipOf(d));
         if (!given.length && sym.need.some(t => base.map[t] == null)) base = positionalMap(symName, d.pins.length);
-        const map = Object.assign({}, base.map);
+        const map = Object.assign({}, base.map), joined = Object.assign({}, base.joined || {});
         let bad = false;
         for (const t of given) {
           if (!sym.terms.includes(t)) { note('warning', `netviz note: ${sym.label} has no terminal "${t}" (it has ${sym.terms.filter(x => !/^in[3-8]$/.test(x)).join(', ')}).`, n.line); bad = true; continue; }
-          const v = kv[t];
-          let i = pinNames.findIndex(p => p.toLowerCase() === v.toLowerCase());
-          if (i < 0 && /^\d+$/.test(v)) i = +v - 1;
-          if (i < 0 || i >= d.pins.length) { note('warning', `netviz note: ${d.name} has no pin "${v}".`, n.line); bad = true; continue; }
-          map[t] = i;
+          // "d=D1,D2": several pins on one terminal (D64); the first is drawn as the terminal, the others next to it
+          const idx = [];
+          for (const v of kv[t].split(',').filter(Boolean)) {
+            let i = pinNames.findIndex(p => p.toLowerCase() === v.toLowerCase());
+            if (i < 0 && /^\d+$/.test(v)) i = +v - 1;
+            if (i < 0 || i >= d.pins.length) { note('warning', `netviz note: ${d.name} has no pin "${v}".`, n.line); bad = true; continue; }
+            idx.push(i);
+          }
+          if (!idx.length) continue;
+          map[t] = idx[0];
+          if (idx.length > 1) joined[t] = idx.slice(1);
         }
         for (const t of Object.keys(map)) if (unusedPin(d, map[t]) && !sym.need.includes(t)) delete map[t]; // tied to 0 on this one
         const missing = sym.need.filter(t => map[t] == null);
-        const usedIdx = new Set(Object.values(map));
+        const usedIdx = new Set([...Object.values(map), ...Object.entries(joined).filter(([t]) => map[t] != null).flatMap(([, l]) => l)]);
         const extras = [...d.pins.keys()].filter(i => !usedIdx.has(i) && !unusedPin(d, i));
         if (missing.length || (sym.kind === 'gate' && !GATE_INS.some(t => map[t] != null))) {
           note('warning', `netviz note: ${d.name} as ${sym.label} needs ${missing.length ? missing.join(', ') : 'an input'}.`, n.line);
@@ -1483,7 +1507,7 @@
           continue;
         }
         if (extras.length > 4) { note('warning', `netviz note: ${d.name} has too many extra pins for a ${sym.label} symbol.`, n.line); continue; }
-        if (!bad || Object.keys(map).length) d.asDevice = makeView(symName, map, extras, { source: 'note' });
+        if (!bad || Object.keys(map).length) d.asDevice = makeView(symName, map, extras, { source: 'note', joined });
       }
     }
   }
@@ -1524,6 +1548,19 @@
         }
       }
       return { kind: set.kind, polarity, order, names: set.terms, guessed, byNames: true };
+    }
+    // more pins than terminals, named so they group (D64): D1 D2 G S1 S2, A K1 K2...
+    for (const [kind, sym] of [['mosfet', 'nmos'], ['bjt', 'npn'], ['diode', 'diode']]) {
+      const g = guessMap(sym, c.ports);
+      if (!Object.keys(g.joined).length || g.extras.length || !SYMBOLS[sym].need.every(t => g.map[t] != null)) continue;
+      const terms = SYMBOLS[sym].terms.filter(t => g.map[t] != null);
+      let polarity = null, guessed = false;
+      if (kind !== 'diode') {
+        const inner = c.devices.find(d => d.kind === kind && d.polarity);
+        polarity = inner ? inner.polarity : kind === 'mosfet' ? (/pmos|pfet|pchan|p-?ch/i.test(c.name) ? 'PMOS' : 'NMOS') : (/pnp/i.test(c.name) ? 'PNP' : 'NPN');
+        guessed = !inner;
+      }
+      return { kind, polarity, order: terms.map(t => g.map[t]), names: terms.map(t => t.toUpperCase()), joined: g.joined, guessed, byNames: true };
     }
     return null;
   }
@@ -1566,15 +1603,45 @@
       }
       return -1;
     };
-    const order = terms.map((t, i) => reach(main.pins[i].key));
+    let order = terms.map((t, i) => reach(main.pins[i].key));
     if (order.some(i => i < 0) || new Set(order).size !== order.length) return null;
-    if (order.length !== c.ports.length) return null; // extra pins (thermal, sense) would have nowhere to go
+    let joined = null;
+    if (order.length !== c.ports.length) {
+      // several pins on one terminal (D64): every pin a terminal reaches through series parts (D1 and D2 joined by a
+      // package resistor); each pin may belong to one terminal only, and every pin must belong to one
+      // past a pin, only package parasitics lead on (a few ohms, a few nH, 0 V sources): a gate-source resistor of
+      // megaohms must not join the gate to the source pins
+      const tiny = d => (d.kind === 'resistor' ? d.valueNum != null && Math.abs(d.valueNum) <= 10 : d.kind === 'inductor' ? d.valueNum != null && Math.abs(d.valueNum) <= 100e-9 : true);
+      const reachAll = start => {
+        const seen = new Set([start]), q = [[start, false]], found = [];
+        while (q.length) {
+          const [n, past] = q.shift();
+          const atPort = portIdx.has(n);
+          if (atPort && !found.includes(portIdx.get(n))) found.push(portIdx.get(n));
+          const net = c.nets[n];
+          if (!net) continue;
+          for (const cn of net.conns) {
+            const d = c.devices[cn.dev];
+            if (!series(d) || ((past || atPort) && !tiny(d))) continue;
+            const other = d.pins[1 - cn.index].key;
+            if (!seen.has(other)) { seen.add(other); q.push([other, past || atPort]); }
+          }
+        }
+        return found;
+      };
+      const sets = terms.map((t, i) => reachAll(main.pins[i].key));
+      const all = sets.flat();
+      if (new Set(all).size !== all.length || all.length !== c.ports.length) return null; // extra pins (thermal, sense) would have nowhere to go
+      order = sets.map(s => s[0]);
+      joined = {};
+      terms.forEach((t, i) => { if (sets[i].length > 1) joined[t.toLowerCase()] = sets[i].slice(1); });
+    }
     if (main.kind === 'diode' && diodes.some(d => {
       const o = [reach(d.pins[0].key), reach(d.pins[1].key)];
       return !(o[0] === order[0] && o[1] === order[1]);
     })) return null;
     const kind = main.kind;
-    return { kind, polarity: main.polarity || null, order, names: terms };
+    return { kind, polarity: main.polarity || null, order, names: terms, joined };
   }
 
   root.NetVizParser = {

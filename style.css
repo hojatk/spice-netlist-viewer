@@ -43,7 +43,13 @@ header h1 { font-size: 16px; margin: 0; font-weight: 650; }
 .more-ex:hover { text-decoration: underline; }
 
 /* layout */
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 42%) 1fr; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--ed-w, minmax(340px, 42%)) 0 minmax(0, 1fr); }
+/* drag handle between the netlist and the drawing (D52): a zero-width grid column, the handle overhangs both panes */
+.col-handle { position: relative; z-index: 7; width: 9px; margin: 0 -4px; cursor: col-resize; touch-action: none; }
+.col-handle::after { content: ""; position: absolute; top: 50%; left: 3px; width: 3px; height: 40px; margin-top: -20px; border-radius: 2px; background: var(--wv-axis); }
+.col-handle:hover, .col-handle.dragging, .col-handle:focus-visible { background: linear-gradient(90deg, transparent 4px, var(--accent) 4px, var(--accent) 5px, transparent 5px); outline: none; }
+.col-handle:hover::after, .col-handle.dragging::after, .col-handle:focus-visible::after { background: var(--accent); }
+body.col-dragging { cursor: col-resize; user-select: none; }
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .editor-pane { border-right: 1px solid var(--line); background: var(--panel); }
 .pane-head {
@@ -58,7 +64,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340p
   overflow: hidden; padding: 8px 8px 80px 0; text-align: right; color: var(--muted);
   background: var(--soft); border-right: 1px solid var(--line); user-select: none;
 }
-.gutter div { height: 20px; position: relative; }
+.gutter .rows > div { height: 20px; position: relative; }
 .gutter div[class^="g-"] { color: var(--text); cursor: pointer; }
 .gutter div[class^="g-"]::before {
   content: ""; position: absolute; left: 6px; top: 7px; width: 7px; height: 7px; border-radius: 50%;
@@ -66,16 +72,61 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340p
 .gutter .g-error::before { background: var(--err); }
 .gutter .g-warning::before { background: var(--warn); }
 .gutter .g-info::before { background: var(--info); }
+/* the lines of the subcircuit the drawing shows (D76) */
+.gutter .in-sub::after { content: ""; position: absolute; right: -8px; top: 0; width: 3px; height: 20px; background: var(--accent); }
 .text-wrap { position: relative; min-width: 0; min-height: 0; }
 .hl-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 #hl { position: absolute; left: 0; right: 0; top: 0; }
 #hl .band { position: absolute; left: 0; right: 0; background: var(--band); }
-textarea#src {
+.text-wrap textarea {
   position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; border-radius: 0;
   background: transparent; color: inherit; font: inherit; padding: 8px 12px;
   white-space: pre; overflow: auto; tab-size: 8;
 }
-textarea#src:focus-visible { outline: none; }
+.text-wrap textarea:focus-visible { outline: none; }
+/* the netlist, or the included file the open tab shows (D76); the other one keeps its place, unseen */
+.editor.lib #src, .editor:not(.lib) #libSrc { visibility: hidden; }
+/* syntax colors (D74): the colored text lies right behind the text box, whose own text is then invisible. Only colors
+   and italics: anything that changes the width of a letter would move the text away from the cursor. */
+:root {
+  --sx-com: #3c7a3c; --sx-dir: #a626a4; --sx-dev: #0b5cad; --sx-sub: #0e7490; --sx-num: #a34a00; --sx-gnd: #a34a00;
+  --sx-kw: #a626a4; --sx-fn: #7a5c00; --sx-prop: #4b4fa8; --sx-type: #0f766e; --sx-str: #a31515; --sx-op: #6b7280;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sx-com: #7fb077; --sx-dir: #d58fd0; --sx-dev: #9cc8ff; --sx-sub: #5cc8f2; --sx-num: #f0b883; --sx-gnd: #f0b883;
+    --sx-kw: #d58fd0; --sx-fn: #e0dca0; --sx-prop: #b6b4f0; --sx-type: #56cfb4; --sx-str: #e89a86; --sx-op: #9a9ca3;
+  }
+}
+#hlSyn { position: absolute; left: 0; top: 0; padding: 0 12px; white-space: pre; tab-size: 8; color: var(--text); }
+#hlSyn div { height: 20px; }
+.sx-com { color: var(--sx-com); font-style: italic; } .sx-dir { color: var(--sx-dir); } .sx-dev { color: var(--sx-dev); }
+.sx-sub { color: var(--sx-sub); } .sx-num { color: var(--sx-num); } .sx-gnd { color: var(--sx-gnd); } .sx-kw { color: var(--sx-kw); }
+.sx-fn { color: var(--sx-fn); } .sx-prop { color: var(--sx-prop); } .sx-type { color: var(--sx-type); } .sx-str { color: var(--sx-str); }
+.sx-op { color: var(--sx-op); }
+.editor.syn textarea { color: transparent; caret-color: var(--text); }
+.editor.syn textarea::placeholder { color: var(--muted); }
+.editor.syn textarea::selection { color: transparent; background: rgba(80, 140, 255, 0.35); }
+@media (forced-colors: active) { #hlSyn { display: none; } .editor.syn textarea { color: CanvasText; } }
+/* editor toolbar and find/replace (D58) */
+.ed-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.ed-bar button { padding: 2px 8px; font-size: 12px; }
+.ed-bar #undoBtn, .ed-bar #redoBtn { padding: 2px 7px; font-size: 14px; line-height: 1.1; }
+.ed-sep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
+.ed-msg { font-size: 12px; margin-left: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-msg.bad { color: var(--err); }
+#fileName.dirty::after, .dtab-go.dirty::after { content: " ●"; color: var(--warn); }
+.find-bar { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--soft); }
+.find-bar[hidden] { display: none; }
+.find-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.find-row input[type=text] { flex: 1 1 140px; min-width: 100px; font: 12px var(--mono); padding: 3px 6px; }
+.find-row input[type=text].bad { outline: 1px solid var(--err); }
+.find-row label { display: inline-flex; align-items: center; gap: 2px; font: 12px var(--mono); color: var(--muted); cursor: pointer; }
+.find-row button { padding: 2px 8px; font-size: 12px; }
+.find-count { font-size: 12px; min-width: 64px; text-align: center; }
+#hlFind { position: absolute; left: 0; top: 0; }
+#hlFind .m { position: absolute; height: 18px; margin-top: 1px; background: rgba(240, 180, 40, 0.28); border-radius: 2px; }
+#hlFind .m.cur { background: rgba(240, 160, 20, 0.6); outline: 1px solid rgba(240, 160, 20, 0.95); }
 
 /* report */
 .summary { padding: 12px 16px 6px; }
@@ -235,10 +286,31 @@ svg.schem.panning { cursor: grabbing; }
 .s-wiregrp.sev-error .s-wire { stroke: var(--err); }
 .s-dot { fill: var(--s-ink); }
 .s-open { fill: var(--panel); stroke: var(--err); stroke-width: 1.4; }
-.s-rail path { fill: none; stroke: var(--s-ink); stroke-width: 1.4; }
+.s-rail path:not(.s-hit) { fill: none; stroke: var(--s-ink); stroke-width: 1.4; }
 .s-rail text { font: 10px var(--mono); fill: var(--text); }
 .s-net { font: 10px var(--mono); fill: var(--accent); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .s-fail { font: 10px var(--mono); fill: var(--warn); }
+.s-pnum { font: 9px var(--mono); fill: var(--muted); } /* IC pin numbers, outside the box (D62) */
+/* several pins on one terminal (D64): a bar joins them */
+.s-joinbar { fill: none; stroke: var(--s-ink); stroke-width: 2.2; stroke-linecap: round; }
+.s-joindot { fill: var(--s-ink); }
+.s-item.sel .s-joinbar, .s-item.match .s-joinbar { stroke: var(--accent); }
+/* moving parts (D63) */
+svg.schem .s-unit, svg.schem .s-port { cursor: move; }
+svg.schem.moving { cursor: grabbing; }
+svg.schem.moving .s-wiregrp, svg.schem.moving .s-flag, svg.schem.moving .s-rail { opacity: 0.35; }
+.s-handle { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; cursor: nwse-resize; }
+.part-menu { position: fixed; z-index: 60; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.3); padding: 4px 0; font-size: 13px; }
+.part-menu button { display: flex; justify-content: space-between; gap: 18px; width: 100%; border: 0; border-radius: 0; background: none; text-align: left; padding: 5px 12px; color: inherit; }
+.part-menu button:hover { background: var(--accent-soft); }
+.part-menu button kbd { font: 11px var(--mono); color: var(--muted); }
+.part-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+/* net tags: a net drawn in several places, joined by name (D57) */
+.s-flag rect { fill: var(--panel); stroke: var(--accent); stroke-width: 1; }
+.s-flag text { font: 10px var(--mono); fill: var(--accent); }
+.s-item.on .s-flag rect { fill: var(--accent); stroke: var(--accent); }
+.s-item.on .s-flag text { fill: #fff; }
 /* transistor region badges and the wire hover readout (idea 5) */
 .s-badge { cursor: help; }
 .s-badge rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 0.8; }
@@ -260,7 +332,7 @@ svg.schem.has-sel .s-badge { opacity: 0.35; }
 .s-coupletext { font: 10px var(--mono); fill: var(--muted); }
 svg.schem.has-sel .s-item:not(.on) { opacity: 0.2; }
 svg.schem.has-filter:not(.has-sel) .s-item:not(.match) { opacity: 0.25; }
-.s-item.on .s-wire, .s-item.on.s-rail path { stroke: var(--accent); stroke-width: 2.2; }
+.s-item.on .s-wire, .s-item.on.s-rail path:not(.s-hit) { stroke: var(--accent); stroke-width: 2.2; }
 .s-item.on .s-dot { fill: var(--accent); }
 .s-item.sel .s-box { stroke: var(--accent); stroke-width: 2.6; }
 .s-item.match .s-box { stroke: var(--accent); stroke-width: 2; }
@@ -314,6 +386,16 @@ svg.schem.has-filter:not(.has-sel) .s-item:not(.match) { opacity: 0.25; }
 svg.schem.has-sel .s-item.picked { opacity: 1; }
 .s-unit.picked .s-symhit, .s-unit.picked .s-box { stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 4 3; }
 .s-unit.picked .s-sym { color: var(--accent); }
+.s-port.picked { color: var(--accent); }
+.s-port.picked * { stroke: var(--accent); }
+/* selection box (D67): solid to the right (parts wholly inside), dashed to the left (parts it touches) */
+.s-boxsel { fill: var(--accent-soft); fill-opacity: 0.35; stroke: var(--accent); stroke-width: 1; pointer-events: none; }
+.s-boxsel.touch { stroke-dasharray: 5 3; }
+/* a part being dragged onto another one (D68): it will go to the nearest free spot instead */
+.s-unit.blocked, .s-port.blocked { color: var(--err); filter: drop-shadow(0 0 2px var(--err)); }
+.s-unit.blocked * { stroke: var(--err); }
+html.space-pan svg.schem { cursor: grab; }
+svg.schem.box-mode { cursor: crosshair; }
 /* symbol dialog */
 .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; width: min(560px, 94vw); max-height: 88vh; overflow: auto; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3); }
@@ -325,6 +407,57 @@ svg.schem.has-sel .s-item.picked { opacity: 1; }
 .modal .err { color: var(--err); }
 .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .modal .primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.sym-more { display: inline-flex; align-items: center; gap: 2px; margin: 0 4px 0 0; padding: 1px 2px 1px 6px; border: 1px solid var(--line); border-radius: 10px; font: 12px var(--mono); background: var(--soft); }
+.sym-more button { border: 0; background: none; padding: 0 4px; font-size: 13px; line-height: 1; cursor: pointer; color: var(--muted); }
+.sym-add { font-size: 12px; }
+.modal .actions .spacer { flex: 1; }
+/* trace editor and Add traces (D61) */
+.tr-expr { width: 100%; box-sizing: border-box; font: 13px var(--mono); padding: 6px 8px; resize: vertical; margin-top: 4px; }
+.tr-lab { display: block; font-size: 13px; margin-top: 10px; }
+.tr-help { font-size: 11.5px; margin: 6px 0 0; }
+.tr-colors { display: inline-flex; align-items: center; gap: 4px; }
+.tr-sw { width: 20px; height: 20px; padding: 0; border-radius: 4px; border: 2px solid transparent; cursor: pointer; }
+.tr-sw.on { border-color: var(--text); }
+.tr-colors input[type=color] { width: 28px; height: 22px; padding: 0; border: 1px solid var(--line); background: none; }
+.tr-del { color: var(--err); }
+.modal.add-traces { width: min(820px, 96vw); }
+.add-traces .row input[type=text] { font: 12px var(--mono); padding: 4px 6px; width: 260px; margin-left: 6px; }
+.at-head { font-size: 12px; margin-top: 8px; }
+.at-list { margin-top: 4px; height: min(38vh, 320px); overflow: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--soft);
+  columns: 190px auto; column-gap: 12px; column-fill: auto; padding: 4px 6px; }
+.at-item { font: 12px var(--mono); padding: 1px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; break-inside: avoid; }
+.at-item:hover { background: var(--accent-soft); }
+.at-exprs { width: 100%; box-sizing: border-box; font: 13px var(--mono); padding: 5px 8px; margin-top: 4px; }
+/* simulating through the local helper (D53) */
+.sim-run { display: inline-flex; }
+#simBtn { background: var(--accent); color: #fff; border-color: var(--accent); border-radius: 6px 0 0 6px; font-weight: 600; white-space: nowrap; }
+#simBtn.busy { background: var(--err); border-color: var(--err); }
+#simCfgBtn { border-radius: 0 6px 6px 0; border-left: 0; padding-left: 8px; padding-right: 8px; }
+.sim-dlg { width: min(640px, 94vw); }
+.sim-dlg p { margin: 0 0 10px; font-size: 13px; }
+.sim-dlg ol { margin: 0 0 10px; padding-left: 20px; font-size: 13px; line-height: 1.7; }
+.sim-row { display: flex; align-items: flex-end; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+.sim-row label { flex: 1 1 340px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.sim-row label .muted { font-size: 11.5px; }
+.sim-row input { font: 12px var(--mono); padding: 5px 7px; width: 100%; box-sizing: border-box; }
+.sim-btns { display: flex; align-items: center; gap: 8px; }
+.sim-stat { font-size: 12px; white-space: nowrap; }
+.sim-stat.ok { color: var(--ok, #1a7f37); }
+.sim-stat.bad { color: var(--muted); }
+.sim-msg { min-height: 1.4em; font-size: 12px; margin-top: 6px; word-break: break-all; }
+.run-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 10px; border-radius: 6px; border-left: 4px solid var(--muted); background: var(--soft); font-size: 13px; }
+.run-head.good { border-left-color: var(--ok, #1a7f37); }
+.run-head.warn { border-left-color: var(--warn); }
+.run-head.bad { border-left-color: var(--err); }
+.run-head .spacer { flex: 1; }
+.run-hint { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 6px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.run-hint code { word-break: break-all; }
+.run-ctx { margin: 4px 0 0; font: 12px var(--mono); white-space: pre; overflow-x: auto; color: var(--muted); }
+.run-log { margin: 10px 0; }
+.run-log summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.run-log pre { font: 12px/1.45 var(--mono); background: var(--soft); padding: 8px 10px; border-radius: 4px; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.run-where { font-size: 12px; margin-top: 8px; word-break: break-all; }
+.run-where code { font-size: 11.5px; }
 /* library files */
 .lib-ok { color: var(--ok, #1a7f37); }
 .lib-miss { color: var(--warn); }
@@ -374,6 +507,28 @@ svg.schem.has-sel .s-item.picked { opacity: 1; }
 .g-edge.ov:not(.on) { stroke: var(--ov); stroke-width: 2.2; }
 .wave { flex: 0 1 auto; height: 240px; min-height: 110px; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--panel); }
 .wave[hidden] { display: none; }
+/* plot panes (D59): sharing the x axis, the selected one takes new signals */
+.wv-panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wv-pane { flex: 1 1 0; min-height: 90px; display: flex; flex-direction: column; border-left: 3px solid transparent; }
+.wv-pane + .wv-pane { border-top: 1px solid var(--line); }
+.wv-pane.active { border-left-color: var(--accent); }
+.wv-pane.drop { background: var(--accent-soft); }
+.wv-pane-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.wv-drag { cursor: grab; }
+.wv-edit .wv-name { border-bottom: 1px dotted var(--muted); }
+/* the Plot box: find a signal by name, or type an expression (D59) */
+.sig-wrap { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.sig-wrap .sim-expr { width: 290px; }
+.sig-list { position: absolute; left: 0; top: 100%; margin-top: 2px; z-index: 30; min-width: 340px; max-width: 560px; max-height: min(60vh, 520px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,0.25); padding: 3px 0; }
+.sig-list[hidden] { display: none; }
+.sig-item { display: flex; justify-content: space-between; gap: 16px; padding: 3px 10px; font: 12px var(--mono); cursor: pointer; white-space: nowrap; }
+.sig-item:hover, .sig-item.act { background: var(--accent-soft); }
+.sig-item .muted { font-family: system-ui, "Segoe UI", sans-serif; font-size: 11px; }
+.sig-more, .sig-none, .sig-hint { padding: 4px 10px; font-size: 11.5px; }
+.sig-hint { white-space: normal; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+.sig-item.sig-expr { border-bottom: 1px solid var(--line); }
+.sig-item.sig-expr b { color: var(--accent); font-weight: 600; }
 .report-pane { position: relative; }
 .report-pane .view { min-height: 90px; }
 /* drag handle between the drawing and the waveforms (D47) */
@@ -383,7 +538,7 @@ svg.schem.has-sel .s-item.picked { opacity: 1; }
 .wave-handle:hover, .wave-handle.dragging, .wave-handle:focus-visible { background: linear-gradient(transparent 4px, var(--accent) 4px, var(--accent) 5px, transparent 5px); outline: none; }
 .wave-handle:hover::after, .wave-handle.dragging::after, .wave-handle:focus-visible::after { background: var(--accent); }
 body.wave-max main { grid-template-columns: 1fr; grid-template-rows: 1fr; }
-body.wave-max .editor-pane, body.wave-max .summary, body.wave-max .toolbar, body.wave-max .wave-handle { display: none; }
+body.wave-max .editor-pane, body.wave-max .col-handle, body.wave-max .summary, body.wave-max .toolbar, body.wave-max .wave-handle { display: none; }
 body.wave-max .report-pane .view { position: absolute; inset: 0; visibility: hidden; pointer-events: none; } /* keeps its size for the schematic */
 body.wave-max .wave { flex: 1 1 auto; height: auto !important; }
 .wv-tools { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
@@ -444,9 +599,140 @@ body.wave-max .wave { flex: 1 1 auto; height: auto !important; }
 .wv-tipx { color: var(--muted); margin-bottom: 2px; font-variant-numeric: tabular-nums; }
 .wv-empty { padding: 20px 16px; color: var(--muted); font-size: 13px; }
 body.wide main { grid-template-columns: 1fr; grid-template-rows: 1fr; }
-body.wide .editor-pane { display: none; }
+body.wide .editor-pane, body.wide .col-handle { display: none; }
+
+/* ----- arrangements of the panes (D65) ----- */
+/* waveforms beside the drawing: netlist | drawing | waveforms (the netlist narrower unless dragged) */
+body.lay-beside.has-wave main { grid-template-columns: var(--ed-w, minmax(240px, 26%)) 0 minmax(0, 1fr); }
+body.lay-beside.has-wave.wide main, body.lay-beside.has-wave.wave-max main { grid-template-columns: 1fr; }
+body.lay-beside.has-wave:not(.wave-max) .report-pane {
+  display: grid; grid-template-columns: minmax(200px, 1fr) 0 var(--wave-w, 46%); grid-template-rows: auto auto minmax(0, 1fr);
+}
+body.lay-beside.has-wave:not(.wave-max) .report-pane > .simbar { grid-column: 1 / -1; }
+body.lay-beside.has-wave:not(.wave-max) .report-pane > .toolbar { grid-column: 1; grid-row: 2; }
+body.lay-beside.has-wave:not(.wave-max) .report-pane > .view { grid-column: 1; grid-row: 3; min-height: 0; }
+body.lay-beside.has-wave:not(.wave-max) .report-pane > .wave-handle {
+  grid-column: 2; grid-row: 2 / 4; width: 9px; height: auto; margin: 0 -4px; cursor: col-resize;
+}
+body.lay-beside.has-wave:not(.wave-max) .wave-handle::after { left: 3px; top: 50%; width: 3px; height: 40px; margin: -20px 0 0 0; }
+body.lay-beside.has-wave:not(.wave-max) .wave-handle:hover, body.lay-beside.has-wave:not(.wave-max) .wave-handle.dragging,
+body.lay-beside.has-wave:not(.wave-max) .wave-handle:focus-visible { background: linear-gradient(90deg, transparent 4px, var(--accent) 4px, var(--accent) 5px, transparent 5px); }
+body.lay-beside.has-wave:not(.wave-max) .report-pane > .wave {
+  grid-column: 3; grid-row: 2 / 4; height: auto !important; min-height: 0; min-width: 0; overflow: hidden; border-top: 0; border-left: 1px solid var(--line);
+}
+body.lay-beside.has-wave:not(.wave-max) .wv-tools { flex-wrap: wrap; row-gap: 4px; }
+/* netlist on top: netlist across the window, drawing and waveforms below */
+body.lay-top main { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--ed-h, 28%) 0 minmax(0, 1fr); }
+body.lay-top .editor-pane { border-right: 0; border-bottom: 1px solid var(--line); }
+body.lay-top .col-handle { width: auto; height: 9px; margin: -4px 0; cursor: row-resize; }
+body.lay-top .col-handle::after { left: 50%; top: 3px; width: 40px; height: 3px; margin: 0 0 0 -20px; }
+body.lay-top .col-handle:hover, body.lay-top .col-handle.dragging, body.lay-top .col-handle:focus-visible {
+  background: linear-gradient(transparent 4px, var(--accent) 4px, var(--accent) 5px, transparent 5px);
+}
+body.lay-top.col-dragging { cursor: row-resize; }
+body.lay-top.wide main, body.lay-top.wave-max main { grid-template-rows: minmax(0, 1fr); }
+/* netlist and waveforms: the drawing hidden while there are results to plot */
+body.lay-nodraw.has-wave .report-pane > .toolbar, body.lay-nodraw.has-wave .report-pane > .view,
+body.lay-nodraw.has-wave .report-pane > .wave-handle { display: none; }
+body.lay-nodraw.has-wave .report-pane > .wave { flex: 1 1 auto; height: auto !important; }
+
+/* ----- compact frame (D66): a menu bar, one-line bars, a status line; options in menus ----- */
+.controls[hidden], .ed-bar[hidden] { display: none; }
+header.bar { flex-wrap: nowrap; gap: 4px; padding: 2px 8px; min-height: 34px; }
+header .brand { font-size: 14px; font-weight: 700; margin: 0 8px 0 2px; cursor: default; letter-spacing: 0.2px; }
+.mn-bar { display: flex; align-items: center; gap: 1px; }
+.mn-top { border: 0; background: none; padding: 4px 9px; border-radius: 4px; font-size: 13px; color: var(--text); }
+.mn-top:hover, .mn-top.open { background: var(--soft); }
+.mn-pop { position: fixed; z-index: 70; min-width: 230px; max-height: calc(100vh - 8px); overflow: auto; padding: 4px 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28); font-size: 13px; }
+.mn-item { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 4px; width: 100%; border: 0; border-radius: 0;
+  background: none; text-align: left; padding: 4px 12px 4px 8px; color: var(--text); white-space: nowrap; }
+.mn-item:hover:not(:disabled), .mn-item:focus { background: var(--accent-soft); outline: none; }
+.mn-item:disabled { color: var(--muted); opacity: 0.55; cursor: default; }
+.mn-mark { color: var(--accent); font-size: 11px; text-align: center; }
+.mn-key { color: var(--muted); font: 11px var(--mono); padding-left: 22px; }
+.mn-sep { border-top: 1px solid var(--line); margin: 4px 0; }
+header .sim-run button { padding: 3px 10px; font-size: 13px; }
+header #simCfgBtn { padding: 3px 8px; }
+/* netlist pane: its name only */
+.pane-head { padding: 4px 10px; align-items: center; min-height: 26px; }
+#fileName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* reloading from disk (D69) */
+/* tabs over the netlist: the netlist, the subcircuits that were opened, included files (D76) */
+.dtabs { position: relative; display: flex; align-items: stretch; gap: 2px; min-width: 60px; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; }
+.dtabs::-webkit-scrollbar { display: none; }
+.dtabs button { border: 0; background: none; font-size: 12px; color: var(--muted); }
+.dtab-main { padding: 0; min-width: 0; max-width: 100%; display: flex; align-items: center; cursor: default; }
+.dtabs.many .dtab-main { position: sticky; left: 0; z-index: 1; background: var(--panel); flex: none; max-width: 170px; padding: 2px 8px; cursor: pointer; border-radius: 4px; }
+.dtab { display: flex; align-items: center; flex: none; border-radius: 4px; }
+.dtab-go { padding: 2px 2px 2px 8px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dtab.file .dtab-go { font-style: italic; }
+.dtabs .dtab-x { padding: 0 6px 1px 4px; font-size: 13px; line-height: 16px; opacity: 0.6; }
+.dtabs .dtab-x:hover { opacity: 1; color: var(--text); }
+.dtabs.many .dtab-main:hover, .dtab:hover { background: var(--soft); }
+.dtab.on { background: var(--accent-soft); }
+.dtabs.many .dtab-main.on { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel); }
+.dtabs.many .dtab-main.on #fileName, .dtab.on .dtab-go { color: var(--text); }
+.doc-note { flex: 0 1 auto; min-width: 50px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-note[hidden], .ed-msg:not(:empty) ~ .doc-note { display: none; }
+#reloadBtn { flex: none; border: 0; background: none; padding: 0 5px; font-size: 14px; line-height: 18px; color: var(--muted); }
+#reloadBtn:hover { color: var(--text); background: var(--soft); }
+#reloadBtn[hidden] { display: none; }
+.disk-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 5px 10px; font-size: 12px; background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--line); }
+.disk-bar[hidden] { display: none; }
+.disk-bar span { flex: 1 1 160px; }
+.disk-bar button { padding: 1px 9px; font-size: 12px; color: var(--text); }
+/* tabs, circuit and search on one line */
+.toolbar { flex-wrap: nowrap; gap: 0 6px; padding: 0 8px; min-width: 0; }
+.tabs { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.tabs button.over { display: none; }
+.tab-more { flex: none; border: 0; background: none; padding: 4px 6px; color: var(--muted); font-weight: 700; }
+.tab-more[hidden] { display: none; }
+.toolbar .spacer { min-width: 0; }
+.search-wrap { flex: none; }
+.circuit:has(select:disabled) { display: none; } /* only one circuit: nothing to choose */
+.tabs button { padding: 6px 8px; font-size: 13px; white-space: nowrap; }
+.count { margin-left: 4px; min-width: 16px; padding: 0 4px; line-height: 15px; }
+.circuit select { max-width: 150px; padding: 2px 6px; font-size: 13px; }
+#filter { width: 120px; padding: 2px 8px; font-size: 13px; transition: width 0.15s; }
+#filter:focus, #filter:not(:placeholder-shown) { width: 210px; }
+/* drawing: a few small buttons over its corner */
+.graph-wrap { position: relative; }
+.graph-bar { position: absolute; top: 6px; right: 8px; z-index: 5; justify-content: flex-end; padding: 0; border: 0; gap: 4px; font-size: 12px; pointer-events: none; }
+.graph-bar > * { pointer-events: auto; }
+.graph-bar button { padding: 1px 8px; font-size: 12px; background: var(--panel); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+.graph-bar button[hidden] { display: none; }
+.graph-bar .crumb { background: var(--panel); padding: 1px 6px; border-radius: 4px; }
+/* results bar: one line */
+.simbar { flex-wrap: wrap; gap: 3px 8px; padding: 3px 10px; font-size: 12px; min-width: 0; }
+.simbar > * { flex: none; }
+.simbar button, .simbar select { padding: 1px 7px; font-size: 12px; }
+.simbar select { max-width: 150px; }
+.simbar > .sim-file { max-width: 130px; flex: 0 1 auto; min-width: 30px; }
+.simbar > input[type=range] { width: auto; flex: 1 1 90px; min-width: 50px; }
+.sim-at { min-width: 0; white-space: nowrap; }
+.sim-legend > span:not(.sim-ramp) { display: none; } /* the values are in its tooltip */
+.sim-ramp { width: 50px; }
+.simbar > .sig-wrap { flex: 0 1 170px; min-width: 100px; }
+footer.status .st-results { margin-left: auto; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sig-wrap .sim-expr { width: 100%; }
+.simbar .sim-err { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sim-clear { padding: 0 7px !important; font-size: 14px !important; line-height: 18px; }
+/* waveform tools */
+.wv-legend { padding: 3px 8px; gap: 3px 10px; }
+.wv-more { font-weight: 700; letter-spacing: 1px; }
+/* status line */
+footer.status { display: flex; align-items: center; gap: 12px; padding: 2px 10px; min-height: 22px; font-size: 12px; color: var(--muted);
+  border-top: 1px solid var(--line); background: var(--panel); white-space: nowrap; overflow: hidden; }
+footer.status .title { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+footer.status .facts { display: inline-flex; flex-wrap: nowrap; gap: 10px; margin: 0; font-size: 12px; }
+footer.status .pill { padding: 0 7px; font-size: 11px; }
+.modal table.keys td { padding: 2px 14px 2px 0; vertical-align: top; }
+.modal table.keys th { position: static; background: none; padding: 10px 0 2px; }
+.modal table.keys kbd { font: 12px var(--mono); }
 
 @media (max-width: 820px) {
   main { grid-template-columns: 1fr; grid-template-rows: 42% 1fr; }
+  .col-handle { display: none; }
   .editor-pane { border-right: 0; border-bottom: 1px solid var(--line); }
 }

@@ -46,6 +46,47 @@
     eq(P.tokenizeLine('R1 a b r = {x * 2}'), ['R1', 'a', 'b', 'r={x * 2}']);
     eq(P.tokenizeLine('.model nch nmos (level=1 vto=0.4)'), ['.model', 'nch', 'nmos(level=1 vto=0.4)']);
   });
+  test('a value in braces right behind the node is its own word, as in LTspice (D73)', () => {
+    eq(P.tokenizeLine('R1 a b{1M}'), ['R1', 'a', 'b', '{1M}']);
+    eq(P.tokenizeLine('C1 N001 0{c*2}Rser={r}'), ['C1', 'N001', '0', '{c*2}', 'Rser={r}']);
+    eq(P.tokenizeLine('L1 a/x out-{l}'), ['L1', 'a/x', 'out-', '{l}']);
+    for (const t of ['V1 a 0 -{v}', 'B1 a 0 V=V(x)*k{g}', 'V1 a 0 2*{v}', 'V1 a 0 SIN(0 x{a} 1k)', 'E1 a 0 value={V(a)*2}', '.func f(x){x*2}', '.param a=1 b={a}']) {
+      eq(P.tokenizeLine(t), t.match(/(?:\([^)]*\)|\S)+/g), t);
+    }
+    const { ir, d } = run('* glued\n.param rr=2k\nV1 a 0 1\nR1 a b{1M}\nC1 b 0{1u}\nL1 b c{10u}\nR2 c 0{rr}\n.tran 1m\n.end');
+    eq(netNames(ir.top), ['0', 'a', 'b', 'c']);
+    near(dev(ir.top, 'R1').valueNum, 1e-3); near(dev(ir.top, 'C1').valueNum, 1e-6); near(dev(ir.top, 'R2').valueNum, 2000);
+    eq(d.filter(x => x.severity === 'error').length, 0);
+    eq(d.filter(x => x.rule === 'glued-value').length, 1, 'one note for all of them');
+    ok(d.some(x => x.rule === 'milli-mega' && x.device === 'R1' && /1Meg/.test(x.message)), '{1M} is 1 milliohm');
+    eq(run('* spaced\nV1 a 0 1\nR1 a 0 {1k}\nR2 a 0 r={1k}\n.op\n.end').d.filter(x => x.rule === 'glued-value').length, 0);
+  });
+  test('syntax colors (D74)', () => {
+    const X = window.NetVizSyntax;
+    const c = (line, ctx) => X.tokens(line, Object.assign({ types: new Set(['nch', 'amp']) }, ctx)).filter(([k, t]) => k && k !== 'op' && t.trim()).map(([k, t]) => k + ':' + t.trim()).join(' ');
+    eq(c('R1 a 0 20Meg ; note'), 'dev:R1 gnd:0 num:20Meg com:; note');
+    eq(c('R1 1 2 1k'), 'dev:R1 num:1k', 'nodes named 1 and 2 are not numbers');
+    eq(c('*** VCC POR'), 'com:*** VCC POR');
+    eq(c('X1 in 0 5 amp gain=10'), 'sub:X1 gnd:0 type:amp prop:gain num:10');
+    eq(c('M1 d g 0 0 nch W=1u L={2*Lmin}'), 'dev:M1 gnd:0 gnd:0 type:nch prop:W num:1u prop:L num:2');
+    eq(c('V1 a 0 DC 0 SIN(0 1 1k)'), 'dev:V1 gnd:0 kw:DC num:0 kw:SIN num:0 num:1 num:1k');
+    eq(c('E1 a 0 Value={IF(V(x)>0.5, 1, VUV)}'), 'dev:E1 gnd:0 prop:Value fn:IF fn:V num:0.5 num:1');
+    eq(c('.model NM NMOS(LEVEL=1 VTO={V})'), 'dir:.model type:NM kw:NMOS prop:LEVEL num:1 prop:VTO');
+    eq(c('.include ..\\lib\\a b.lib'), 'dir:.include str:..\\lib\\a b.lib');
+    eq(c('+ PARAMS: A=0', { head: '.subckt RX a b' }), 'kw:PARAMS: prop:A num:0');
+    eq(c('R1 1N23 3V3 1k'), 'dev:R1 num:1k');
+    // the colored text is always exactly the line: it has to lie on the text box's own letters
+    const odd = ['', '  ', '+', '\tR1\ta  b\t1k', 'V§_A a§b 0 {x', 'B1 a 0 V=\'a*(b', '"open', '.', ')}=', 'R1 a b ' + '1 '.repeat(4000) + '; x', 'µ1 a $ b', '+ -3e-', '=={}'];
+    const all = window.NETVIZ_SAMPLES.map(s => s.text).concat(odd.join('\n'));
+    for (const text of all) {
+      const ix = X.index(text), ls = text.split('\n');
+      eq(ix.count, ls.length);
+      X.lines(ix, 0, ix.count, {}).forEach((t, i) => eq(t.map(x => x[1]).join(''), ls[i]));
+    }
+    const ix = X.index('t\n.control\nrun\n.endc\nR1 a 0 1k\n* note\n+ tc=1');
+    eq(X.lines(ix, 2, 3, {})[0], [['kw', 'run']]);
+    eq(X.lines(ix, 6, 7, {})[0].map(t => t[0]), ['op', '', 'prop', 'op', 'num'], 'a continuation far from its first line');
+  });
   test('stripInlineComment', () => {
     eq(P.stripInlineComment('R1 a b 1k ; note'), 'R1 a b 1k ');
     eq(P.stripInlineComment('R1 a b 1k $ note'), 'R1 a b 1k ');
@@ -173,7 +214,9 @@
     near(dev(ir.top, 'C1').valueNum, 10e-9);
     eq(netNames(ir.top), ['0', 'in', 'mid']);
     eq(ir.top.nets.in.name, 'IN', 'first spelling is kept for display');
-    eq(ir.top.devices.length, 3, 'R99 after .end and .control lines are ignored');
+    eq(ir.top.devices.length, 3, '.control lines are not devices');
+    eq(run('T\nR1 a 0 1\nV1 a 0 1\n.end\nR99 after the end').ir.top.devices.length, 2, 'a line after .end is ignored');
+    near(dev(ir.top, 'C1').valueNum, 10e-9, 'a ; comment on a continuation line');
     eq(ir.directives.map(d => d.cmd), ['.tran']);
     eq(dev(ir.top, 'r1').line, 4);
     eq(dev(ir.top, 'r1').endLine, 5);
@@ -357,6 +400,215 @@ R4 OUT 0 50
       }
     }
   });
+  test('schematic: big circuits wrap into a screen shape and use net tags; small ones keep every wire (D57)', () => {
+    // 120 RC branches all fed from one bus: one step from the source, so they used to make one very tall column
+    const lines = ['* bus with many branches', 'V1 bus 0 PULSE(0 1 0 1n 1n 5u 10u)'];
+    for (let k = 1; k <= 120; k++) lines.push(`R${k} bus n${k} 1k`, `C${k} n${k} 0 1n`, `R${k}b n${k} out${k % 6} 10k`);
+    lines.push('.tran 1u 100u', '.end');
+    const ir = P.parse(lines.join('\n'), {});
+    const L = S.layoutSchematic(ir.top, ir);
+    const ys = L.units.map(u => u.y), xs = L.units.map(u => u.x);
+    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+    ok(h < 3 * w, `not a tall strip: ${w} wide, ${h} high`);
+    ok(L.tags > 0, 'far-apart pins of the bus are joined by tags');
+    const bus = L.wires.get('bus');
+    ok(bus.flags.length >= 2, 'the bus is drawn in several places');
+    eq(L.fails, 0, 'every group routed');
+    for (const id of allSamples) {
+      const { ir: sir } = runS(id);
+      eq(S.layoutSchematic(sir.top, sir).tags, 0, `${id}: no tags in a small drawing`);
+    }
+  });
+  test('schematic: a bank of parallel parts is wired down each whole column (D71)', () => {
+    const lines = ['* capacitor bank', 'V1 raw 0 12', 'L1 raw p 1u', 'Rr n 0 1m'];
+    for (let k = 1; k <= 40; k++) lines.push(`C${k} p n 100n`);
+    for (let k = 1; k <= 25; k++) lines.push(`R${k} p a${k} 1k`, `Ra${k} a${k} b${k} 10k`, `Cb${k} b${k} n 10n`, `Rb${k} b${k} c${k % 5} 47k`);
+    const ir = P.parse(lines.concat('.tran 1m', '.end').join('\n'), {});
+    const L = S.layoutSchematic(ir.top, ir);
+    eq(L.fails, 0, 'every wire drawn');
+    const w = L.bounds.x1 - L.bounds.x0, hgt = L.bounds.y1 - L.bounds.y0;
+    ok(hgt < 1.5 * w, `not one tall strip: ${w} x ${hgt}`);
+    // neighbours in a column are joined by one wire piece: between them, the net's line covers the whole gap
+    const caps = L.units.filter(u => u.d && /^c\d+$/.test(u.d.key)), cols = new Map();
+    for (const u of caps) { if (!cols.has(u.x)) cols.set(u.x, []); cols.get(u.x).push(u); }
+    const tall = [...cols.values()].find(c => c.length > 6);
+    ok(tall, 'a column with more than 6 capacitors');
+    tall.sort((a, b) => a.y - b.y);
+    const joined = (key, a, b) => L.wires.get(key).polys.some(pts => pts.some((q, i) => i && q[0] === pts[i - 1][0] && Math.min(q[1], pts[i - 1][1]) <= a && Math.max(q[1], pts[i - 1][1]) >= b));
+    for (const key of ['p', 'n']) {
+      for (let i = 1; i < tall.length; i++) {
+        if (tall[i].y - tall[i - 1].y > 16) continue;
+        const y = u => u.y + u.pins.find(p => p.key === key).y;
+        ok(joined(key, y(tall[i - 1]), y(tall[i])), `${key}: ${tall[i - 1].d.name} to ${tall[i].d.name} wired`);
+      }
+    }
+  });
+  test('schematic: neighbouring pins of one supply share a wire and a symbol (D72)', () => {
+    const seg = polys => polys.flatMap(pts => pts.slice(1).map((q, i) => [pts[i], q]));
+    // do two straight pieces touch?
+    const touch = ([a, b], [c, d]) => Math.max(Math.min(a[0], b[0]), Math.min(c[0], d[0])) <= Math.min(Math.max(a[0], b[0]), Math.max(c[0], d[0])) &&
+      Math.max(Math.min(a[1], b[1]), Math.min(c[1], d[1])) <= Math.min(Math.max(a[1], b[1]), Math.max(c[1], d[1]));
+    const check = (id, c, ir) => {
+      const L = S.layoutSchematic(c, ir);
+      const wires = [...L.wires.values()].flatMap(w => seg(w.polys));
+      const sup = L.rails.filter(r => r.kind !== 'gnd');
+      let joined = 0;
+      for (const r of sup) {
+        const own = seg(r.polys || []);
+        ok(!own.some(p => wires.some(q => touch(p, q))), `${id}: the ${r.name} wire touches no other net`);
+        for (const o of sup) if (o !== r) ok(!own.some(p => seg(o.polys || []).concat([[[o.x0, o.y0], [o.x, o.y]]]).some(q => touch(p, q))), `${id}: ${r.name} keeps off other supply symbols`);
+        joined += (r.polys || []).length;
+      }
+      // every supply pin has its symbol or is on a joined wire of its own net
+      for (const u of L.units) for (const p of u.pins) {
+        const rs = sup.filter(r => r.key === p.key);
+        if (!rs.length) continue;
+        const x = u.x + p.x, y = u.y + p.y;
+        ok(rs.some(r => (r.x0 === x && r.y0 === y) || (r.polys || []).some(q => q[0][0] === x && q[0][1] === y)), `${id}: ${u.d && u.d.name} is on ${p.net}`);
+      }
+      return { L, sup, joined };
+    };
+    const ir = P.parse(['* clamp', 'VCC VCC1 0 12', 'VG g 0 5', 'M1 VCC1 g out out nch', 'D1 out VCC1 Dx', 'D2 g VCC1 Dx', 'R1 out 0 10',
+      'C1 VCC1 0 1u', 'C2 VCC1 0 1u', 'C3 VCC1 0 1u', '.model nch nmos', '.model Dx d', '.tran 1m', '.end'].join('\n'), {});
+    const { L, sup, joined } = check('clamp', ir.top, ir);
+    ok(joined > 0, 'some are joined');
+    eq(joined + sup.length, 7, 'each join saves one symbol');
+    eq(sup.flatMap(r => r.devices).length, 7, 'the symbols know all their parts');
+    ok(L.rails.filter(r => r.kind === 'gnd').length >= 5, 'every ground pin keeps its own symbol');
+    for (const id of allSamples) { const { ir: sir } = runS(id); for (const c of [sir.top, ...Object.values(sir.subckts)]) check(id, c, sir); }
+  });
+  test('schematic: parts sit beside the IC pin they belong to (D75)', () => {
+    // two ICs with pull-ups, decoupling, filters, a bank and a few separate parts
+    const l = ['* two ICs', 'V1 P_VCC 0 5', 'V2 vin 0 12', 'Rin vin n1 10'];
+    const pa = Array.from({ length: 24 }, (_, k) => `a${k + 1}`), pb = Array.from({ length: 12 }, (_, k) => `b${k + 1}`);
+    l.push(`XU1 ${pa.join(' ')} CHIPA`, `XU2 ${pb.join(' ')} CHIPB`, 'Rl1 a24 b1 22', 'Rl2 a23 b2 22');
+    for (let k = 1; k <= 8; k++) l.push(`Rp${k} P_VCC a${k} 4.7k`, `Cp${k} a${k} 0 1n`);
+    for (let k = 9; k <= 14; k++) l.push(`Rs${k} a${k} f${k} 100`, `Cf${k} f${k} 0 10n`, `Rf${k} f${k} g${k} 1k`, `Cg${k} g${k} 0 1u`);
+    for (let k = 1; k <= 9; k++) l.push(`Cb${k} a16 b6 100n`);
+    for (let k = 1; k <= 12; k++) l.push(`Cd${k} P_VCC 0 100n`);
+    l.push('Da 0 a18 Dz', 'Db a19 0 Dz', 'Rx1 q1 q2 1k', 'Cx1 q2 0 1n', 'Vx q1 0 1',
+      `.subckt CHIPA ${pa.map((_, k) => 'p_' + (k + 1)).join(' ')}`, 'R1 p_1 p_2 1', '.ends', `.subckt CHIPB ${pb.map((_, k) => 'p_' + (k + 1)).join(' ')}`, 'R1 p_1 p_2 1', '.ends', '.model Dz d', '.tran 1m', '.end');
+    const ir = P.parse(l.join('\n'), {}), L = S.layoutSchematic(ir.top, ir);
+    eq(L.fails, 0, 'every wire drawn');
+    const box = u => ({ x0: u.x, y0: u.y, x1: u.x + u.w, y1: u.y + u.h });
+    const noOverlap = (M, what) => M.units.forEach((a, i) => M.units.slice(i + 1).forEach(b => {
+      const p = box(a), q = box(b);
+      ok(!(p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1), `${what}: ${a.d.name} on ${b.d.name}`);
+    }));
+    noOverlap(L, 'automatic');
+    const unit = k => L.units.find(u => u.d && u.d.key === k);
+    // a net used at one IC pin only is drawn in one piece, not with name tags
+    for (const k of ['a1', 'a5', 'a9', 'f9', 'g9', 'f14', 'g14', 'a18', 'a19']) eq(L.wires.get(k).flags.length, 0, `${k} is wired`);
+    ok(L.tags <= 6, `few tags: ${L.tags}`);
+    // room between the ICs for their name tags
+    const a = box(unit('xu1')), b = box(unit('xu2'));
+    ok(a.x1 + 6 <= b.x0 || b.x1 + 6 <= a.x0 || a.y1 + 3 <= b.y0 || b.y1 + 3 <= a.y0, 'the ICs stand apart');
+    // a diode to ground hangs from its pin the right way round: the ground end down, whichever end it is
+    for (const k of ['da', 'db']) eq(unit(k).pins.find(p => p.key === '0').dir, 'd', k);
+    ok(L.rails.some(r => r.key === 'p_vcc'), 'a pull-up net ending in _VCC is a supply');
+    // the user's move, kept as a step from the part's automatic place when that has changed; never onto another part
+    const c = unit('cd3'), moved = S.applyEdits(L, { cd3: { x: c.x + 2, y: c.y + 60, a: [c.x, c.y] } }).units.find(u => u.d.key === 'cd3');
+    eq([moved.x, moved.y], [c.x + 2, c.y + 60]);
+    const old = S.applyEdits(L, { cd3: { x: 502, y: 560, a: [500, 500] } }).units.find(u => u.d.key === 'cd3');
+    eq([old.x, old.y], [c.x + 2, c.y + 60], 'made in another layout');
+    const u2 = unit('xu2'), u1 = unit('xu1'), M = S.applyEdits(L, { xu2: { x: u1.x + 4 + 100, y: u1.y + 4, a: [u2.x + 100, u2.y] } });
+    const v2 = M.units.find(u => u.d.key === 'xu2');
+    eq([v2.x, v2.y], [u2.x, u2.y], 'an old move that would put one IC on the other is dropped');
+    noOverlap(M, 'edited');
+  });
+  test('symbols: several pins on one terminal (D64)', () => {
+    const g = P.guessMap('nmos', ['D1', 'D2', 'G', 'S1', 'S2']);
+    eq([g.map.d, g.map.g, g.map.s, g.joined.d, g.joined.s, g.extras], [0, 2, 3, [1], [4], []], '5-pin MOSFET grouped by name');
+    const net = ['* multi-pin parts', 'X1 dr dr gt 0 0 PWRFET', 'X2 a k k DUALK', 'V1 dr 0 10', 'V2 gt 0 5', 'V3 a 0 1', 'R1 k 0 1k',
+      '* netviz: X2 symbol=diode a=A k=K1,K2',
+      // a vendor-style model: one MOSFET, package resistors join D1/D2 and S1/S2, a gate-source resistor of 1 MOhm
+      '.subckt PWRFET D1 D2 G S1 S2', 'M1 D1 G S1 S1 nch', 'R1 D1 D2 1m', 'R2 G S1 1meg', 'R3 S1 S2 1m', '.model nch nmos', '.ends',
+      '.subckt DUALK A K1 K2', 'R1 A K1 1k', 'R2 K1 K2 1m', '.ends', '.tran 1m', '.end'].join('\n');
+    const ir = P.parse(net, {});
+    const x2 = dev(ir.top, 'X2').asDevice;
+    eq([x2.sym, x2.joined], ['diode', { k: [2] }], 'note k=K1,K2');
+    const x1 = dev(ir.top, 'X1').asDevice;
+    ok(x1 && x1.kind === 'mosfet' && x1.joined.d && x1.joined.s, 'D1/D2, S1/S2 found without a note: ' + JSON.stringify(x1 && x1.joined));
+    const L = S.layoutSchematic(ir.top, ir);
+    eq(L.fails, 0, 'every pin wired');
+    for (const key of ['x1', 'x2']) {
+      const u = L.units.find(v => v.d && v.d.key === key);
+      eq(u.pins.length, key === 'x1' ? 5 : 3, key + ': every pin has a place');
+      for (const p of u.pins.filter(q => q.joined)) {
+        const m = u.pins.find(q => q.term === p.term && !q.joined);
+        ok(p.dir === m.dir && (p.x === m.x || p.y === m.y) && Math.abs(p.x - m.x) + Math.abs(p.y - m.y) <= 3, `${key} ${p.name} next to ${m.name}`);
+      }
+    }
+  });
+  test('schematic: further pins of a terminal on its own net get no symbol of their own (D81)', () => {
+    const net = ['* SiC switch, six source pins', 'V1 vd 0 400', 'V2 g 0 15', 'R1 vd d 10', 'RG g gx 2',
+      'X1 d gx 0 0 0 0 0 0 SICFET', 'X2 d gx s s s s s ks SICFET', 'RS s 0 10m', 'RK ks 0 1',
+      '.subckt SICFET DRAIN GATE SOURCE1 SOURCE2 SOURCE3 SOURCE4 SOURCE5 SOURCESENSE', 'M1 DRAIN GATE SOURCE1 SOURCE1 nch',
+      'R1 SOURCE1 SOURCE2 1m', 'R2 SOURCE1 SOURCE3 1m', 'R3 SOURCE1 SOURCE4 1m', 'R4 SOURCE1 SOURCE5 1m', 'R5 SOURCE1 SOURCESENSE 1m',
+      '.model nch nmos', '.ends', '.tran 1u', '.end'].join('\n');
+    const ir = P.parse(net, {}), L = S.layoutSchematic(ir.top, ir);
+    ok(dev(ir.top, 'X1').asDevice && dev(ir.top, 'X1').asDevice.kind === 'mosfet', 'drawn as a MOSFET');
+    eq(L.fails, 0, 'every wire drawn');
+    eq(L.rails.filter(r => r.devices.includes('x1')).length, 1, 'X1: one ground symbol for its six source pins');
+    const u2 = L.units.find(u => u.d && u.d.key === 'x2');
+    ok(u2.pins.filter(p => p.joined).length >= 4, 'X2 keeps its further source pins on the bar');
+    const w = L.wires.get('s'), wk = L.wires.get('ks');
+    ok(w && wk && !wk.failed.length, 'the sense pin on its own net is still wired');
+  });
+  test('lint: the Greek letter mu as micro (D83)', () => {
+    const { d, ir } = run('T\nV1 a 0 1\nC1 a 0 1μ\nC2 a 0 2µ\nR1 a 0 1k\n.tran 1m\n.end');
+    near(dev(ir.top, 'C1').valueNum, 1e-6, 'read as micro');
+    const g = d.filter(x => x.rule === 'greek-mu');
+    eq(g.length, 1, 'one note');
+    ok(/C1/.test(g[0].message) && !/C2/.test(g[0].message), 'the micro sign µ is fine');
+  });
+  test('speed: long lines and long chains (D82)', () => {
+    const line = 'T\nV1 a 0 PWL(' + Array.from({ length: 12000 }, (_, i) => `${i}u ${i % 2}`).join(' ') + ')\nR1 a 0 1k\n.end';
+    let t0 = performance.now();
+    const ir = P.parse(line, {});
+    ok(performance.now() - t0 < 1000, `a ${line.length}-character PWL line read in ${Math.round(performance.now() - t0)} ms`);
+    eq(dev(ir.top, 'V1').pins.length, 2);
+    const chain = P.parse('T\n' + Array.from({ length: 400 }, (_, i) => `R${i} n${i} n${i + 1} 1k`).join('\n') + '\nV1 n0 0 1\n.op\n.end', {});
+    t0 = performance.now();
+    const L = S.layoutSchematic(chain.top, chain);
+    const ms = performance.now() - t0, w = L.bounds.x1 - L.bounds.x0, h = L.bounds.y1 - L.bounds.y0;
+    ok(ms < 4000, `400 resistors in a row laid out in ${Math.round(ms)} ms`);
+    eq(L.fails, 0, 'every wire drawn');
+    ok(w < 4 * h, `wrapped into rows, not one long line: ${w} x ${h}`);
+  });
+  test('schematic: moving, turning and flipping parts (D63)', () => {
+    const { ir } = runS('rc_lowpass');
+    const L = S.layoutSchematic(ir.top, ir);
+    const r1 = L.units.find(u => u.d && u.d.key === 'r1'), c1 = L.units.find(u => u.d && u.d.key === 'c1');
+    const E = S.applyEdits(L, { r1: { rot: 1, x: r1.x, y: r1.y }, c1: { x: c1.x + 10, y: c1.y + 6, flip: true } });
+    eq(E.fails, 0, 'every wire routed again');
+    const r1e = E.units.find(u => u.d && u.d.key === 'r1'), c1e = E.units.find(u => u.d && u.d.key === 'c1');
+    eq([r1e.w, r1e.h], [r1.h, r1.w], 'a quarter turn swaps width and height');
+    ok(r1e.pins.every(p => p.dir === 'u' || p.dir === 'd'), 'a lying resistor turned stands up');
+    eq([c1e.x, c1e.y], [c1.x + 10, c1.y + 6], 'moved');
+    eq(L.units.find(u => u.d && u.d.key === 'r1').w, r1.w, 'the automatic layout is not changed');
+    eq(S.applyEdits(L, {}), L, 'no edits: the same layout');
+  });
+  test('schematic: an IC box larger, smaller and back (D79)', () => {
+    const { ir } = run('T\nV1 vin 0 5\nX1 vin en fb gnd out pg CHIP\nR1 out fb 1k\nR2 fb 0 1k\nR3 pg out 1k\nV2 en 0 1\nR4 gnd 0 1\n.subckt CHIP vin en fb gnd out pg\nR1 vin out 1\nR2 en fb 1\nR3 pg gnd 1\n.ends\n.end');
+    const L = S.layoutSchematic(ir.top, ir), at = M => M.units.find(u => u.d && u.d.key === 'x1'), a = at(L);
+    const sized = (w, h, more) => S.applyEdits(L, { x1: Object.assign({ x: a.x, y: a.y, w, h }, more) });
+    const big = at(sized(a.w + 10, a.h + 6));
+    eq([big.w, big.h], [a.w + 10, a.h + 6], 'larger');
+    eq([big.auto.w, big.auto.h], [a.w, a.h], 'knows its automatic size');
+    const back = S.icFit(big.auto, a.w, a.h);
+    eq([back.w, back.h, back.pins.map(p => [p.x, p.y])], [a.w, a.h, a.pins.map(p => [p.x, p.y])], 'and back to it');
+    const M = sized(1, 1), s = at(M);
+    ok(s.w < a.w && s.h < a.h, `smaller than automatic: ${s.w} x ${s.h}, was ${a.w} x ${a.h}`);
+    eq(M.fails, 0, 'wired again');
+    for (const dir of ['l', 'r']) {
+      const ys = s.pins.filter(p => p.dir === dir).map(p => p.y).sort((x, y) => x - y);
+      ok(ys.every((y, i) => y >= 1 && y <= s.h - 1 && (!i || y - ys[i - 1] >= 2)), dir + ': pins inside and apart: ' + ys.join(' '));
+    }
+    for (let h = 1; h < a.h + 3; h++) ok(S.icFit(a, 1, h).h >= h && S.icFit(a, 1, h).pins.every(p => Number.isInteger(p.y)), 'every height on the grid');
+    const t = at(sized(1, 1, { rot: 1 }));
+    eq([t.w, t.h], [s.h, s.w], 'keeps its size when turned');
+  });
   test('schematic: same netlist gives the same layout', () => {
     const { ir } = runS('opamp');
     const a = S.layoutSchematic(ir.subckts.opamp, ir), b = S.layoutSchematic(ir.subckts.opamp, ir);
@@ -462,6 +714,17 @@ R1 a b 1
     eq(ir.subckts.pmos_l0.line, 10, 'points at the .include line');
     const serious = d.filter(x => x.severity !== 'info');
     ok(!serious.length, serious.map(x => x.message).join(' | '));
+  });
+  test('libraries: everything knows its lines in the included file (D76)', () => {
+    const inc = '* dio\n.model DX D(IS=1n)', lib = '* amp\n.subckt AMP a y\nR1 a y 1k\nC1 y 0\n+ 10n\n.param k=2\nD1 y 0 DX\n.include dio.inc\nR2 a\n.ends AMP';
+    const { ir } = run('T\nV1 a 0 1\nX1 a y AMP\nR1 y 0 1k\n.include sub\\amp.lib\n.end', { libs: { 'amp.lib': lib, 'dio.inc': inc } });
+    const s = ir.subckts.amp;
+    eq([s.lib, s.fileLine, s.fileEnd, s.line], ['amp.lib', 2, 10, 5], 'the block in its file; line: the .include');
+    eq([dev(s, 'C1').file, dev(s, 'C1').fileLine, dev(s, 'C1').fileEnd], ['amp.lib', 4, 5], 'with its continuation line');
+    eq([s.models.dx.lib, s.models.dx.fileLine, s.models.dx.fileEnd], ['dio.inc', 2, 2], 'a file included by the file');
+    eq([s.params.k.lib, s.params.k.fileLine], ['amp.lib', 6]);
+    ok(ir.diagnostics.some(x => x.file === 'amp.lib' && x.fileLine === 9 && x.line === 5), 'a note about the file names its line there');
+    ok(!dev(ir.top, 'R1').file, 'the netlist\'s own lines name no file');
   });
   test('libraries: missing files keep the old hint; the netlist wins over a library', () => {
     const { d } = run(NET_LIB);
@@ -669,11 +932,16 @@ X6 1 2 FUSE_1A
     const at = n => L.units.find(u => u.d && u.d.name === n);
     ok(at('V2').y < 10 && at('V2').x > at('R1').x, 'a small separate circuit sits beside the main one, not below it');
   });
-  test('symbols: MW:PinRole lines place the pins of a box', () => {
-    const { ir } = run('T\nX1 a b c d CHIP\n.subckt CHIP P1 P2 P3 P4\n* MW:PinRole: OUT = P1\n* MW:PinRole: IN = P2\n* MW:PinRole: SUP = P3\n* MW:PinRole: GND = P4\nR1 P1 P2 1\n.ends\n.end');
+  test('symbols: PinRole lines place the pins of a box, with any prefix or none', () => {
+    const { ir } = run('T\nX1 a b c d CHIP\n.subckt CHIP P1 P2 P3 P4\n* ABC:PinRole: OUT = P1\n* PinRole: IN = P2\n* x1:PINROLE: SUP = P3\n*PinRole: GND = P4\nR1 P1 P2 1\n.ends\n.end');
     eq(dev(ir.top, 'X1').pinRoles, ['OUT', 'IN', 'SUP', 'GND']);
     const s = S.symbolFor(dev(ir.top, 'X1'), 'v', false);
-    eq(s.pins.map(p => p.name + ':' + p.dir).sort(), ['P1:r', 'P2:l', 'P3:u', 'P4:d']);
+    // an IC drawn like a datasheet symbol (D62): only left and right; on the left the supply on top, the ground last
+    eq(s.pins.map(p => p.name + ':' + p.dir).sort(), ['P1:r', 'P2:l', 'P3:l', 'P4:l']);
+    const y = n => s.pins.find(p => p.name === n).y;
+    ok(y('P3') < y('P2') && y('P2') < y('P4'), 'supply above input above ground');
+    ok(y('P4') - y('P2') >= 4, 'a gap between the groups');
+    ok(s.ic, 'drawn as an IC (pin numbers outside)');
   });
 
   /* ---------- simulation results (.raw) ---------- */
@@ -848,7 +1116,8 @@ X6 1 2 FUSE_1A
       const ticks = [...svg.querySelectorAll('text.wv-tick')].map(e => e.textContent);
       ok(ticks.includes('20V') && ticks.includes('30V') && !ticks.includes('100V'), 'y follows the visible data: ' + ticks.join(' '));
       ok(ticks.includes('220us'), 'x ticks inside the window: ' + ticks.join(' '));
-      ok(/Reset zoom/.test(box.textContent), 'legend offers Reset zoom');
+      const fit = [...box.querySelectorAll('button')].find(b => b.textContent === 'Fit');
+      ok(fit && !fit.disabled, 'zoomed in: Fit zooms out');
       eq(box.querySelector('.wv-cursor').getAttribute('display'), 'none', 'cursor at 0 s is outside the window');
       w.destroy();
     } finally { box.remove(); css.remove(); }
@@ -979,6 +1248,48 @@ X6 1 2 FUSE_1A
   });
 
   /* ---------- report ---------- */
+  /* ----- simulator messages (D53) ----- */
+  test('sim messages: LTspice error with line and marker, shifted title', () => {
+    const S = window.NetVizSim;
+    const log = 'LTspice 26.0.2 for Windows\nCircuit: C:\\t\\circuit.net\nC:\\t\\circuit.net(4): This sub-circuit name is not defined.\nX1 in out nosuch\n          ^^^^^^\n';
+    const p = S.problems(log, 1);
+    eq(p.length, 1);
+    eq(p[0].severity, 'error');
+    eq(p[0].line, 3, 'one line added before the user text');
+    eq(p[0].text, 'This sub-circuit name is not defined.');
+    ok(/\^+/.test(p[0].context));
+  });
+  test('sim messages: LTspice remarks and operating-point notes', () => {
+    const S = window.NetVizSim;
+    const log = 'Instance "x1:M1": Length shorter than recommended for a level 1 MOSFET.\nDirect Newton iteration failed to find operating point.\nStarting Gmin stepping\nGmin stepping succeeded in finding the operating point.\nTotal elapsed time: 0.09 seconds.\n';
+    const p = S.problems(log);
+    eq(p.map(x => x.severity), ['warning', 'info']);
+    const q = S.problems('Direct Newton iteration failed to find operating point.\nGmin stepping failed\nSource stepping failed\n');
+    ok(q.every(x => x.severity === 'error'), 'no later success: errors');
+  });
+  test('sim messages: ngspice errors and warnings', () => {
+    const S = window.NetVizSim;
+    const out = 'Note: No compatibility mode selected!\nError on line 5 :\n  q1 c b e nomodel\nError: unknown subckt: x1 in out amp\nWarning: vin: no DC value, transient time 0 value used\ndoAnalyses: TRAN:  Timestep too small; time = 1e-9\nrun simulation(s) aborted\n';
+    const p = S.problems(out);
+    eq(p.find(x => /line 5/.test(x.text)).line, 5);
+    ok(p.some(x => x.severity === 'error' && /unknown subckt/.test(x.text)));
+    ok(p.some(x => x.severity === 'warning' && /no DC value/.test(x.text)));
+    ok(p.some(x => /Timestep too small/.test(x.text) && x.severity === 'error'));
+    ok(!p.some(x => /^Note/.test(x.text)), 'notes are not problems');
+    // ngspice-47 as it really prints: details on indented lines under the message
+    const log47 = "warning, can't find model 'nomodel' from line\n    q1 out in 0 nomodel\nError: unknown subckt: x1 in out nosuch\n    in line no. 3 from file circuit.cir\n    Simulation interrupted due to error!\n\nNote: No compatibility mode selected!\n";
+    const r = S.problems(log47);
+    eq(r.length, 2);
+    eq([r[0].severity, r[0].context], ['warning', 'q1 out in 0 nomodel']);
+    eq([r[1].severity, r[1].line, r[1].context], ['error', 3, '']);
+  });
+  test('sim messages: names point inside subcircuits first', () => {
+    const S = window.NetVizSim;
+    const n = S.namesIn('Instance "x1:M3": Width narrower');
+    ok(n.indexOf('m3') >= 0 && n.indexOf('m3') < n.indexOf('x1'), 'm3 before x1');
+    ok(S.namesIn('m.x2.m7 has a problem').includes('x2'), 'ngspice m.x2.m7 gives x2');
+  });
+
   const passed = results.filter(r => r.ok).length, failed = results.length - passed;
   window.TEST_RESULTS = { passed, failed, failures: results.filter(r => !r.ok) };
   const out = document.getElementById('out');

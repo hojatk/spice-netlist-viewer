@@ -8,8 +8,21 @@
 </head>
 <body>
 <header class="bar">
-  <h1>Netlist Viewer <span class="stage">ngspice &amp; LTspice · schematic, checks, waveforms · runs offline</span></h1>
-  <div class="controls">
+  <h1 class="brand" title="NetViz: a viewer for ngspice and LTspice netlists · schematic, checks, waveforms · runs offline">NetViz</h1>
+  <nav id="menubar" aria-label="Menu"></nav>
+  <span class="spacer"></span>
+  <span class="sim-run">
+    <button id="simBtn" type="button" title="Run the netlist in ngspice or LTspice and show the results (Ctrl+Enter). Works when NetViz is started with NetViz.bat.">▶ Simulate</button><button
+      id="simCfgBtn" type="button" title="Simulator settings: where ngspice and LTspice are, which one to use, time limit" aria-label="Simulator settings">⚙</button>
+  </span>
+  <!-- the controls behind the menus: kept (hidden) so the menus and the shortcuts work through them (D66) -->
+  <div class="controls" hidden>
+    <select id="layoutSel" aria-label="Arrangement of the panes">
+      <option value="below">Waves below</option>
+      <option value="beside">Waves beside</option>
+      <option value="top">Netlist on top</option>
+      <option value="nodraw">No drawing</option>
+    </select>
     <select id="sample" aria-label="Load a sample netlist"><option value="">Load a sample…</option></select>
     <a class="more-ex" href="https://sourceforge.net/p/ngspice/ngspice/ci/master/tree/examples/" target="_blank" rel="noopener"
       title="ngspice's own example netlists (opens the ngspice source on SourceForge; needs internet). LTspice installs its examples together with the program.">More examples ↗</a>
@@ -17,7 +30,7 @@
     <input type="file" id="fileInput" accept=".cir,.net,.sp,.spi,.spice,.ckt,.txt,.lib,.inc,.mod" hidden>
     <button id="libBtn" type="button" title="Add model and subcircuit files (.lib, .inc, .mod, .sub, .bjt, .mos, .dio...) that the netlist includes">Add libraries…<span class="count" id="cLibs"></span></button>
     <input type="file" id="libInput" multiple hidden>
-    <button id="rawBtn" type="button" title="Load simulation results (.raw from LTspice or ngspice). Add LTspice's .log too: it names the .step runs.">Load results…</button>
+    <button id="rawBtn" type="button" title="Load simulation results (.raw from LTspice or ngspice). Started with NetViz.bat: any size, read where it is on disk, and LTspice's .log next to it names the .step runs. Otherwise: add the .log too.">Load results…</button>
     <input type="file" id="rawInput" accept=".raw,.log" multiple hidden>
     <label><input type="checkbox" id="titleChk" checked> First line is title</label>
     <select id="dialectSel" aria-label="SPICE dialect">
@@ -29,18 +42,51 @@
 </header>
 <main>
   <section class="pane editor-pane">
-    <div class="pane-head"><span class="head-left">Netlist <span class="muted hint-def" title="Ctrl+click (or F12) on a model, subcircuit or parameter name jumps to where it is defined">· Ctrl+click a name: go to its definition</span></span><span id="fileName" class="muted"></span></div>
+    <div class="pane-head" title="Ctrl+click (or F12) on a model, subcircuit or parameter name jumps to where it is defined"><span class="dtabs" id="docTabs"><button type="button" id="docMain" class="dtab-main"><span id="fileName" class="muted">Netlist</span></button><button type="button" id="reloadBtn" hidden title="Reload the netlist and the files it includes from disk (F5)" aria-label="Reload from disk">⟳</button></span><span class="ed-msg muted" id="edMsg" role="status"></span><span class="doc-note" id="docNote" hidden></span></div>
+    <div class="disk-bar" id="diskBar" role="alert" hidden>
+      <span id="diskBarText"></span>
+      <button type="button" id="diskReload" title="Take the file on disk; Ctrl+Z brings your changes back">Reload</button>
+      <button type="button" id="diskKeep" title="Go on with your text; saving will ask before it overwrites the file">Keep mine</button>
+    </div>
+    <div class="ed-bar" hidden>
+      <button type="button" id="saveBtn" title="Save the netlist to its file (Ctrl+S)">Save</button>
+      <button type="button" id="saveAsBtn" title="Save the netlist under a new name (Ctrl+Shift+S)">Save as…</button>
+      <span class="ed-sep"></span>
+      <button type="button" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+      <button type="button" id="redoBtn" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+      <span class="ed-sep"></span>
+      <button type="button" id="findBtn" title="Find and replace in the netlist (Ctrl+F, Ctrl+H)">Find…</button>
+    </div>
+    <div class="find-bar" id="findBar" hidden>
+      <div class="find-row">
+        <input type="text" id="findIn" placeholder="Find" spellcheck="false" aria-label="Find" title="Enter: next · Shift+Enter: previous · Esc: close">
+        <span class="find-count muted" id="findCount"></span>
+        <button type="button" id="findPrev" title="Previous match (Shift+Enter, Shift+F3)" aria-label="Previous match">↑</button>
+        <button type="button" id="findNext" title="Next match (Enter, F3)" aria-label="Next match">↓</button>
+        <label title="Match upper and lower case"><input type="checkbox" id="findCase">Aa</label>
+        <label title="Whole words only"><input type="checkbox" id="findWord">Word</label>
+        <label title="Regular expression (replacement may use $1, $2…)"><input type="checkbox" id="findRe">.*</label>
+        <button type="button" id="findClose" title="Close (Esc)" aria-label="Close find">×</button>
+      </div>
+      <div class="find-row">
+        <input type="text" id="replIn" placeholder="Replace with" spellcheck="false" aria-label="Replace with" title="Enter: replace this match">
+        <button type="button" id="replOne" title="Replace this match and go to the next">Replace</button>
+        <button type="button" id="replAll" title="Replace every match (one Undo takes it back)">Replace all</button>
+      </div>
+    </div>
     <div class="editor" id="editor">
       <div class="gutter" id="gutter" aria-hidden="true"></div>
       <div class="text-wrap">
-        <div class="hl-clip"><div id="hl"></div></div>
+        <div class="hl-clip"><div id="hl"></div><div id="hlFind"></div><div id="hlSyn" aria-hidden="true"></div></div>
         <textarea id="src" wrap="off" spellcheck="false" autocomplete="off" aria-label="Netlist text"
           placeholder="Paste a SPICE netlist here, or drop a file on this box."></textarea>
+        <textarea id="libSrc" wrap="off" spellcheck="false" autocomplete="off" aria-label="Included file"></textarea>
       </div>
     </div>
   </section>
+  <div class="col-handle" id="colHandle" role="separator" aria-orientation="vertical" tabindex="0"
+    aria-label="Resize the netlist and drawing panes" title="Drag to resize the netlist and the drawing · double-click for the default width · arrow keys when focused"></div>
   <section class="pane report-pane">
-    <div class="summary" id="summary"></div>
     <div class="simbar" id="simbar" hidden></div>
     <div class="toolbar">
       <div class="tabs" role="tablist">
@@ -50,11 +96,12 @@
         <button type="button" role="tab" data-tab="nets">Nets<span class="count" id="cNets"></span></button>
         <button type="button" role="tab" data-tab="devices">Devices<span class="count" id="cDevices"></span></button>
         <button type="button" role="tab" data-tab="library">Library<span class="count" id="cLib"></span></button>
+        <button type="button" role="tab" data-tab="output" id="outTab" hidden title="What the simulator reported in the last run">Output<span class="count" id="cOut"></span></button>
       </div>
       <span class="spacer"></span>
-      <label class="circuit">Showing <select id="circuitSel" aria-label="Which circuit to show"></select></label>
+      <label class="circuit" title="Which circuit to show: the top level or the inside of a subcircuit"><select id="circuitSel" aria-label="Which circuit to show"></select></label>
       <span class="search-wrap">
-        <input type="search" id="filter" placeholder="Search… (R1, out, R1.2, 10k)" aria-label="Search devices, nets and pins; filters the tables"
+        <input type="search" id="filter" placeholder="Search…" aria-label="Search devices, nets and pins; filters the tables"
           title="Names, values (10k finds 10000), pins as DEVICE.PIN (R1.2, XU1.OUT). Start with net:, dev: or pin: to search only those. Enter: next match, Shift+Enter: previous.">
         <div id="searchList" class="search-list" role="listbox" hidden></div>
       </span>
@@ -69,7 +116,10 @@
     <div class="wave" id="wave" hidden></div>
   </section>
 </main>
+<footer class="status" id="summary" role="status"></footer>
+<script src="menu.js"></script>
 <script src="parser.js"></script>
+<script src="syntax.js"></script>
 <script src="lint.js"></script>
 <script src="samples.js"></script>
 <script src="graph.js"></script>
@@ -77,6 +127,7 @@
 <script src="raw.js"></script>
 <script src="wave.js"></script>
 <script src="expr.js"></script>
+<script src="simrun.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

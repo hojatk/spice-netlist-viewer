@@ -245,14 +245,12 @@ V1 IN 0 DC 1 ; inline comment
 r1 in mid
 + 2.2k
 C1 MID 0
-+ 10n $ ngspice inline comment
++ 10n ; inline comment on a continuation line
 .control
 run
-plot v(mid)
 .endc
 .tran 1u 1m
 .end
-R99 this line is after .end and is ignored
 `,
     },
     {
