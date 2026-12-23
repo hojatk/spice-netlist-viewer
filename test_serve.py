@@ -14,6 +14,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import make_versions  # noqa: E402
 import serve  # noqa: E402
 
 
@@ -154,6 +155,15 @@ class Watch(unittest.TestCase):
             serve._alive["bye"] = time.time()
             serve._alive.update(n=0, last=time.time())
         self.assertGreater(self.trial(ev), 1.8, "still there after the reload")
+
+
+class Versions(unittest.TestCase):
+    def test_pages_name_the_current_files(self):
+        here = pathlib.Path(__file__).resolve().parent
+        for page in make_versions.PAGES:
+            text = (here / page).read_bytes().decode("utf-8")
+            self.assertIn("?v=", text, page)
+            self.assertEqual(text, make_versions.stamped(page), f"{page}: run make_versions.py")
 
 
 class Requests(unittest.TestCase):

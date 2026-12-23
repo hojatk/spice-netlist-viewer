@@ -240,7 +240,7 @@ The files must stay together in one folder:
 | `style.css`, `*.js` | The program |
 | `samples.js` | Example circuits |
 | `tests.html`, `tests.js`, `test_serve.py` | Self-tests |
-| `make_guide.py` | Makes `guide.html` from `README.md` |
+| `make_guide.py`, `make_versions.py` | Make `guide.html` from this guide, and the version numbers in `index.html` (for developers) |
 | `LICENSE` | The license (MIT) |
 
 ### Example netlists
@@ -263,6 +263,7 @@ Plain JavaScript, no build step, no dependencies.
 - `python\python.exe serve.py` serves NetViz at http://127.0.0.1:8765 and runs the simulators, without opening a window. `--app` is what `NetViz.bat` uses.
 - Tests: `tests.html` in the browser, and `python\python.exe test_serve.py` for the helper.
 - After editing this guide, run `python\python.exe make_guide.py` to update `guide.html`.
+- After changing a `.js` or `.css` file, run `python\python.exe make_versions.py`. It gives each file in `index.html` and `tests.html` a version number (`app.js?v=…`), so browsers fetch the new file instead of a stored old one.
 
 ## License
 NetViz: MIT, see `LICENSE`. The Python in the `python` folder: the Python Software Foundation License, in `python\LICENSE.txt`.
